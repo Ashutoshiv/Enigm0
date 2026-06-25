@@ -1,17 +1,22 @@
+import os
 import requests
 import time
 import certifi
 import urllib.parse
+from dotenv import load_dotenv
 from datetime import datetime, timedelta, timezone
 from pymongo import MongoClient, UpdateOne
 
+# Load environment variables from the hidden .env file
+load_dotenv()
+
 # ==========================================
-# CONFIGURATION - PUT YOUR CREDENTIALS HERE
+# CONFIGURATION - SECURED VIA .ENV
 # ==========================================
-MONGO_USERNAME = "***REMOVED***"
-MONGO_PASSWORD = "***REMOVED***"
-MONGO_CLUSTER = "***REMOVED***" # Example: cluster0.abcde.mongodb.net
-NVD_API_KEY = "***REMOVED***"
+MONGO_USERNAME = os.getenv("MONGO_USERNAME")
+MONGO_PASSWORD = os.getenv("MONGO_PASSWORD")
+MONGO_CLUSTER = os.getenv("MONGO_CLUSTER")
+NVD_API_KEY = os.getenv("NVD_API_KEY")
 
 # Securely parse credentials
 escaped_user = urllib.parse.quote_plus(MONGO_USERNAME)

@@ -48,13 +48,54 @@ from brain.cve_bridge import search_nvd_database
 from skills.api_tools import route_api_request
 from skills.security.execution_gateway import ActionExecutionGateway
 
-try:
-    from brain.memory import memory_core
-except ImportError:
-    class DummyMemory:
-        def recall_memory(self, query): return ""
-        def memorize(self, fact): return "Fact saved."
-    memory_core = DummyMemory()
+class LazyAssistantMemory:
+    """Load the persistent memory backend only when memory is first used."""
+
+    def __init__(self):
+        self._backend = None
+        self._load_error = None
+        self._lock = threading.Lock()
+
+    def _get_backend(self):
+        if self._backend is not None:
+            return self._backend
+        if self._load_error is not None:
+            return None
+        with self._lock:
+            if self._backend is not None:
+                return self._backend
+            if self._load_error is not None:
+                return None
+            try:
+                from brain.memory import AssistantMemory
+                self._backend = AssistantMemory()
+            except Exception as exc:
+                self._load_error = str(exc)
+                print(f"[!] Persistent memory unavailable: {exc}")
+        return self._backend
+
+    def recall_memory(self, query):
+        backend = self._get_backend()
+        if backend is None:
+            return ""
+        try:
+            return backend.recall_memory(query)
+        except Exception as exc:
+            print(f"[!] Memory recall failed: {exc}")
+            return ""
+
+    def memorize(self, fact):
+        backend = self._get_backend()
+        if backend is None:
+            return "Persistent memory is unavailable; nothing was saved."
+        try:
+            backend.store_memory(fact)
+            return "Fact saved to persistent memory."
+        except Exception as exc:
+            return f"Memory write failed; nothing was confirmed saved: {exc}"
+
+
+memory_core = LazyAssistantMemory()
 
 # --- SECURE API KEYS VIA .ENV ---
 load_dotenv()
@@ -284,13 +325,7 @@ def _execute_action(action, target):
         return target
 
     if action == "remember":
-        if hasattr(memory_core, "memorize"):
-            memory_core.memorize(target)
-            return "I have committed that to my permanent memory."
-        if hasattr(memory_core, "store_memory"):
-            memory_core.store_memory(target)
-            return "I have committed that to my permanent memory."
-        return "The memory subsystem does not expose a supported write operation."
+        return memory_core.memorize(target)
 
     if action == "type":
         pyautogui.write(target, interval=0.05)
@@ -347,8 +382,12 @@ def synthesize_memory():
         )
         facts = completion.choices[0].message.content.strip()
         if facts != "NONE" and facts != "":
-            print(f"[*] Synthesis Complete. Saving new facts: {facts}")
-            memory_core.memorize(facts)
+            print(f"[*] Synthesis Complete. Submitting candidate facts for user approval.")
+            outcome = execution_gateway.execute(
+                {"action": "remember", "target": facts},
+                origin="memory_synthesis",
+            )
+            print(f"[*] Memory approval state: {outcome.status} — {outcome.message}")
         else:
             print("[*] Synthesis Complete. No new permanent data detected.")
     except Exception as e:

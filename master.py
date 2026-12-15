@@ -46,8 +46,7 @@ from brain.vision import AssistantVision
 from brain.cyber_search import search_threat_intelligence
 from brain.cve_bridge import search_nvd_database
 from skills.api_tools import route_api_request
-from skills.agent_core import execute_dynamic_task
-from skills.architect import evolve_system
+from skills.security.execution_gateway import ActionExecutionGateway
 
 try:
     from brain.memory import memory_core
@@ -61,6 +60,7 @@ except ImportError:
 load_dotenv()
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
+TELEGRAM_ALLOWED_CHAT_ID = os.getenv("TELEGRAM_ALLOWED_CHAT_ID", "").strip()
 
 if not GROQ_API_KEY:
     print("[!] WARNING: GROQ_API_KEY not found in .env file!")
@@ -191,7 +191,7 @@ def ask_local_ai(user_command):
     system_instruction = (
         "You are J.A.R.V.I.S., a hyper-intelligent, autonomous AI assistant. "
         "Analyze the user's intent and respond ONLY with a valid JSON object containing an 'action' and a 'target'. "
-        "Valid actions: 'open', 'type', 'remember', 'chat', 'vision', 'api', 'agent', 'cyber', 'cve', or 'evolve'. "
+        "Valid actions: 'open', 'type', 'remember', 'chat', 'vision', 'api', 'cyber', or 'cve'. "
         "Rules: "
         "1. SCREEN CONTROL (Clicking, scrolling, playing videos on screen): action='agent', target='Use pyautogui to press Tab multiple times and Enter to play the video.' "
         "2. GENERAL PC CONTROL/CODING: action='agent', target=exact instructions. "
@@ -203,7 +203,7 @@ def ask_local_ai(user_command):
         "8. Look at screen/What do you see: action='vision', target=the user's question. "
         "9. CYBERSECURITY/HACKING CONCEPTS (OWASP/MITRE): action='cyber', target=question. "
         "10. SPECIFIC VULNERABILITIES (NVD/CVSS): action='cve', target=query. "
-        "11. General Conversation / Advice: action='chat', target=your intelligent, conversational response. "
+        "11. General Conversation / Advice: action='chat', target=your intelligent, conversational response. Do not select agent/evolve: those operations are disabled until a reviewed sandbox is available. "
         f"Relevant permanent memory: {past_context}"
     )
     
@@ -237,79 +237,93 @@ def ask_local_ai(user_command):
         print(f"[!] Brain Error: {e}")
         return {"action": "chat", "target": "I encountered an error in my neural routing system."}
 
-# --- THE HANDS (Execution Engine) ---
-# ... existing code ...
-def execute_command(ai_response):
-    if not ai_response:
-        return "I had trouble thinking about that."
-    
-    action = ai_response.get("action")
-    target = ai_response.get("target")
-    
+# --- THE HANDS (SECURITY-GATED EXECUTION ENGINE) ---
+def _execute_action(action, target):
+    """Execute only the action already cleared by ActionExecutionGateway."""
     if action == "api":
-        response = route_api_request(target)
-        active_chat_history.append(f"JARVIS: {response}")
-        return response
-    elif action == "agent":
-        speak("Executing dynamic task...")
-        response = execute_dynamic_task(target)
-        active_chat_history.append(f"JARVIS: {response}")
-        return response
-    elif action == "evolve":
-        speak("Initiating Architect Core. Designing system upgrade...")
-        response = evolve_system(target)
-        active_chat_history.append(f"JARVIS: {response}")
-        return response
-    elif action == "vision":
-        speak("Accessing optical sensors...")
+        return route_api_request(target)
+
+    if action == "agent":
+        return "Agent execution is disabled until a constrained Linux sandbox is implemented."
+
+    if action == "evolve":
+        return "Self-modification is disabled until proposed edits can be reviewed and safely applied."
+
+    if action == "vision":
         if vision_core:
-            response = vision_core.analyze_screen(target)
-            active_chat_history.append(f"JARVIS: {response}")
-            return response
+            return vision_core.analyze_screen(target)
         return "My vision module is offline."
-    elif action == "cyber":
-        speak("Accessing Threat Intelligence database...")
+
+    if action == "cyber":
         intel_data = search_threat_intelligence(target)
-        speak("Data retrieved. Analyzing tactics...")
-        analysis_prompt = f"The user asked: '{target}'. Using ONLY this raw intelligence, provide a professional J.A.R.V.I.S. summary: {intel_data}"
-        analysis_completion = client.chat.completions.create(
+        analysis_prompt = (
+            f"The user asked: '{target}'. Using ONLY this raw intelligence, "
+            f"provide a professional ENIGM0 summary: {intel_data}"
+        )
+        completion = client.chat.completions.create(
             model="llama-3.3-70b-versatile",
             messages=[{"role": "user", "content": analysis_prompt}],
-            temperature=0.3
+            temperature=0.3,
         )
-        response = analysis_completion.choices[0].message.content
-        active_chat_history.append(f"JARVIS: {response}")
-        return response
-    elif action == "cve":
-        speak("Querying cloud vulnerability database...")
+        return completion.choices[0].message.content
+
+    if action == "cve":
         cve_data = search_nvd_database(target)
-        speak("Analyzing vulnerability metrics...")
-        analysis_prompt = f"The user asked: '{target}'. Using ONLY this raw database info, summarize the vulnerability, severity score, and impact. Data: {cve_data}"
-        analysis_completion = client.chat.completions.create(
+        analysis_prompt = (
+            f"The user asked: '{target}'. Using ONLY this raw database info, "
+            f"summarize the vulnerability, severity score, and impact. Data: {cve_data}"
+        )
+        completion = client.chat.completions.create(
             model="llama-3.3-70b-versatile",
             messages=[{"role": "user", "content": analysis_prompt}],
-            temperature=0.2
+            temperature=0.2,
         )
-        response = analysis_completion.choices[0].message.content
-        active_chat_history.append(f"JARVIS: {response}")
-        return response
-    elif action == "chat":
-        active_chat_history.append(f"JARVIS: {target}")
+        return completion.choices[0].message.content
+
+    if action == "chat":
         return target
-    elif action == "remember":
-        memory_core.memorize(target)
-        return "I have committed that to my permanent memory."
-    elif action == "open":
-        try:
-            os.system(f"start {target}")
-            return f"Opening {target}."
-        except:
-            return f"Failed to open {target}."
-    elif action == "type":
+
+    if action == "remember":
+        if hasattr(memory_core, "memorize"):
+            memory_core.memorize(target)
+            return "I have committed that to my permanent memory."
+        if hasattr(memory_core, "store_memory"):
+            memory_core.store_memory(target)
+            return "I have committed that to my permanent memory."
+        return "The memory subsystem does not expose a supported write operation."
+
+    if action == "type":
         pyautogui.write(target, interval=0.05)
         return "Typing completed."
-        
-    return "I didn't understand the required action."
+
+    if action == "open":
+        return "Application and website launches must use the approved Linux desktop adapter."
+
+    return "Blocked: no executor is registered for this action."
+
+
+# The gateway is the only path from model decisions to host-side actions.
+execution_gateway = ActionExecutionGateway(_execute_action)
+
+
+def execute_command(ai_response, origin="internal", include_metadata=False):
+    outcome = execution_gateway.execute(ai_response, origin=origin)
+    if outcome.message:
+        active_chat_history.append(f"JARVIS: {outcome.message}")
+    return outcome.to_dict() if include_metadata else outcome.message
+
+
+def list_pending_approvals():
+    return execution_gateway.list_pending()
+
+
+def approve_action(ticket_id):
+    return execution_gateway.approve(ticket_id)
+
+
+def reject_action(ticket_id):
+    return execution_gateway.reject(ticket_id)
+
 
 # --- DEEP SLEEP SYNTHESIS (Self-Learning) ---
 def synthesize_memory():
@@ -346,13 +360,20 @@ def synthesize_memory():
 def start_background_services():
     """Starts the Telegram Mobile Bridge invisibly."""
     omni_logger.start()
-    if TELEGRAM_BOT_TOKEN:
+    if TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_CHAT_ID:
         try:
-            telegram_bridge = TelegramBridge(TELEGRAM_BOT_TOKEN, ask_local_ai, execute_command)
+            telegram_bridge = TelegramBridge(
+                TELEGRAM_BOT_TOKEN,
+                ask_local_ai,
+                lambda decision: execute_command(decision, origin="telegram"),
+                authorized_chat_id=TELEGRAM_ALLOWED_CHAT_ID,
+            )
             telegram_bridge.run_in_background() 
             print("[*] Mobile Bridge Online. Telegram bot listening in background.")
         except Exception as e:
             print(f"[!] Mobile Bridge failed to start: {e}")
+    elif TELEGRAM_BOT_TOKEN:
+        print("[!] Telegram bridge disabled: set TELEGRAM_ALLOWED_CHAT_ID to your own numeric chat ID.")
 
 # --- MAIN LOOP (Terminal Fallback) ---
 def main():
@@ -380,7 +401,7 @@ def main():
 
                 print(f"[*] Analyzing Command: {command}")
                 ai_decision = ask_local_ai(command)
-                result_message = execute_command(ai_decision)
+                result_message = execute_command(ai_decision, origin="voice")
                 speak(result_message)
 
 if __name__ == "__main__":

@@ -66,6 +66,11 @@ class ActionExecutionGatewayTests(unittest.TestCase):
         self.assertEqual(result.status, "blocked")
         self.assertEqual(self.calls, [])
 
+    def test_shell_has_no_registered_executor(self):
+        result = self.gateway.execute({"action": "shell", "target": "uname -a"})
+        self.assertEqual(result.status, "blocked")
+        self.assertEqual(self.calls, [])
+
     def test_open_rejects_non_url_and_unknown_application(self):
         for target in ("../../etc/passwd", "bad url"):
             result = self.gateway.execute({"action": "open", "target": target})

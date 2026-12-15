@@ -5,8 +5,9 @@ import pyperclip
 from datetime import datetime
 
 class OmniLogger:
-    def __init__(self):
-        self.is_logging = True
+    def __init__(self, enabled=False):
+        self.enabled = bool(enabled)
+        self.is_logging = False
         self.current_window = ""
         self.last_clipboard = ""
         self.context_log = [] # Holds recent background activity
@@ -48,10 +49,20 @@ class OmniLogger:
             time.sleep(1.5)
 
     def start(self):
-        """Launches the logger in a hidden background thread."""
+        """Start monitoring only when the user explicitly enabled it in configuration."""
+        if not self.enabled:
+            print("[*] Omni-Logger disabled. Set ENIGM0_ENABLE_OMNI_LOGGER=true to opt in.")
+            return
+        if self.is_logging:
+            return
+        self.is_logging = True
         thread = threading.Thread(target=self._monitor_loop, daemon=True)
         thread.start()
-        print("[*] Omni-Logger initialized. J.A.R.V.I.S. is now passively observing your digital environment.")
+        print("[*] Omni-Logger enabled by configuration.")
+
+    def stop(self):
+        """Stop monitoring and prevent new background observations."""
+        self.is_logging = False
 
     def get_recent_context(self):
         """Returns the recent context so the Master Brain can read it before answering questions."""

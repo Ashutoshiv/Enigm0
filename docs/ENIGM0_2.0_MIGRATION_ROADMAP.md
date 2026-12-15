@@ -27,7 +27,7 @@ This is an evolution of ENIGM0, not a rebrand or a replacement.
 - [x] Create isolated feature branch.
 - [x] Perform static architecture audit.
 - [x] Add a pure, testable action/command policy module.
-- [x] Add unit tests for policy decisions (27 tests currently passing in GitHub Actions, Python 3.12).
+- [x] Add unit tests for policy decisions and the execution gateway (38 tests passed in GitHub Actions, Python 3.12, at the initial integration checkpoint).
 - [ ] Establish a single documented backend startup path before changing runtime wiring.
 
 **Gate:** policy tests pass; no command is executed by the policy module.
@@ -37,9 +37,13 @@ This is an evolution of ENIGM0, not a rebrand or a replacement.
 - [x] Add an in-memory, expiring, single-use approval registry bound to the exact action and resource.
 - [x] Add a Linux desktop launcher for a short, fixed application allowlist; launch uses argv directly and never invokes a shell.
 - [x] Add unit tests for approval expiry boundaries, exact-resource matching, replay prevention and launcher behavior.
-- [ ] Add authenticated/local-only API routes for preview, approve, reject and execute; do not expose approval methods through unauthenticated routes.
-- [ ] Replace Windows-only application launch and PowerShell agent assumptions with Linux tool adapters.
-- Replace Windows-only application launch and PowerShell agent assumptions with Linux tool adapters.
+- [x] Add loopback API routes for pending approvals, approve and reject; restrict CORS to the local Vite origin and require the explicit approval header from the desktop UI. This is local-origin protection, not cryptographic user authentication.
+- [x] Route WebSocket, microphone, terminal fallback and configured Telegram actions through one central policy/approval gateway.
+- [x] Replace the legacy application-open action with the fixed Linux launcher and approved HTTP(S) URL opening.
+- [x] Block unrestricted agent execution and self-editing until a constrained sandbox and reviewed patch workflow exist.
+- [x] Make screen capture on-demand after approval; disable silent background screen capture.
+- [x] Make Omni-Logger opt-in and require a configured Telegram chat-ID allowlist.
+- [ ] Replace remaining Windows-oriented agent code with reviewed Linux tool adapters; the old agent is currently unreachable through the assistant gateway and remains disabled.
 - Move import-time work behind explicit factories/startup functions.
 - Remove conflicting lock-file ownership and define one process lifecycle.
 - Decouple the HTTP/WebSocket server from microphone capture and TTS playback.
@@ -91,7 +95,8 @@ This is an evolution of ENIGM0, not a rebrand or a replacement.
 
 ### Phase 6 — Integrations and autonomy
 
-- Secure Telegram with a configured user/chat allowlist.
+- [x] Secure Telegram with a configured numeric chat-ID allowlist; bridge stays disabled until it is configured.
+- [ ] Add a user-facing integration settings screen to manage the Telegram allowlist and other permissions.
 - Add browser tasks with explicit domain and action permissions.
 - Add Gmail and Calendar only as separately enabled integrations.
 - Use scheduled workers for sync and reminders.
@@ -111,20 +116,19 @@ This is an evolution of ENIGM0, not a rebrand or a replacement.
 
 ## First implementation batch
 
-The initial code changes should be narrowly scoped:
-
-1. Add `skills/security/action_policy.py` as a pure policy decision module. It must never execute commands.
-2. Add stdlib `unittest` coverage for allowed, approval-required and blocked actions/commands.
-3. Add a local test command to project documentation.
-4. Do not wire policy into `master.py` until the current execution flow is refactored; an incomplete gate is worse than no gate because it can create false confidence.
+The first implementation batch established a pure policy module and tests. The next migration batch added the central gateway and integrated it with the current runtime. The next work should isolate startup/service lifecycles and replace the disabled agent with constrained Linux tools; do not re-enable arbitrary code execution as a shortcut.
 
 ## Local verification commands
 
 From the repository root on Arch Linux:
 
 ```bash
+python -m compileall -q skills/security skills/linux brain/vision.py senses/omni_logger.py senses/mobile_bridge.py master.py api_server.py tests
 python -m unittest discover -s tests -v
-python -m compileall -q skills/security tests
+
+cd frontend
+npm ci
+npm run build
 ```
 
 Frontend and backend runtime checks will be added once the dependency manifest and app entry point are consolidated. Do not run the existing assistant as a routine test until microphone, screen capture and automation side effects have been disabled or isolated.

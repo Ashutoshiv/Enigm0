@@ -19,9 +19,9 @@ class AssistantMemory:
 
     def store_memory(self, text_fact):
         """Saves a new fact into the database."""
-        # We need a unique ID for each memory. We'll just use a timestamp.
-        import time
-        doc_id = f"mem_{int(time.time())}"
+        # UUIDs avoid collisions when facts are stored within the same second.
+        import uuid
+        doc_id = f"mem_{uuid.uuid4().hex}"
         
         self.collection.add(
             documents=[text_fact],

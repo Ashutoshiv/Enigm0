@@ -207,6 +207,14 @@ class ActionExecutionGateway:
             with self._lock:
                 self._pending[ticket.ticket_id] = pending
 
+            warning = None
+            if action == "type":
+                warning = "This enters text into the currently focused application when approved. Check the focus target before approving."
+            elif action == "vision":
+                warning = "Approval captures one screenshot on demand and sends it to the configured local Ollama vision endpoint."
+            elif action == "remember":
+                warning = "Approval writes this text to the configured memory subsystem."
+
             approval = {
                 "ticket_id": ticket.ticket_id,
                 "action": action,
@@ -214,6 +222,7 @@ class ActionExecutionGateway:
                 "target": target,
                 "origin": pending.origin,
                 "expires_at": ticket.expires_at,
+                "warning": warning,
             }
             return GatewayOutcome(
                 "approval_required",
@@ -243,6 +252,15 @@ class ActionExecutionGateway:
                     "target": item.target,
                     "origin": item.origin,
                     "expires_at": item.ticket.expires_at,
+                    "warning": (
+                        "This enters text into the currently focused application when approved. Check the focus target before approving."
+                        if item.legacy_action == "type"
+                        else "Approval captures one screenshot on demand and sends it to the configured local Ollama vision endpoint."
+                        if item.legacy_action == "vision"
+                        else "Approval writes this text to the configured memory subsystem."
+                        if item.legacy_action == "remember"
+                        else None
+                    ),
                 }
                 for ticket_id, item in self._pending.items()
                 if ticket_id not in self._processing

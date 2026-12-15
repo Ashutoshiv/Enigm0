@@ -106,6 +106,8 @@ class LinuxDesktopAdapterTests(unittest.TestCase):
         self.assertEqual(result.status, LaunchStatus.APPROVAL_REQUIRED)
         self.popen.assert_not_called()
 
+        # A failed consume attempt is intentionally one-use; request a fresh ticket.
+        preview = self.adapter.request_open_url(url)
         self.assertTrue(self.gate.approve(preview.ticket.ticket_id))
         result = self.adapter.launch_url(url, preview.ticket.ticket_id)
         self.assertEqual(result.status, LaunchStatus.STARTED)

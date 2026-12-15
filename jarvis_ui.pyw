@@ -92,7 +92,7 @@ class JarvisUI(ctk.CTk):
             master.active_chat_history.append(f"User: {command}")
             
             ai_decision = master.ask_local_ai(command)
-            result_message = master.execute_command(ai_decision)
+            result_message = master.execute_command(ai_decision, origin='legacy_ui')
             
             self.update_status("SPEAKING...", "yellow")
             master.speak(result_message)
@@ -141,7 +141,7 @@ class JarvisUI(ctk.CTk):
                     
                     try:
                         ai_decision = master.ask_local_ai(command)
-                        result_message = master.execute_command(ai_decision)
+                        result_message = master.execute_command(ai_decision, origin='legacy_ui')
                         
                         self.update_status("SPEAKING...", "yellow")
                         master.speak(result_message)

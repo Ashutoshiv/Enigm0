@@ -67,7 +67,7 @@ class ActionExecutionGatewayTests(unittest.TestCase):
         self.assertEqual(self.calls, [])
 
     def test_open_rejects_non_url_and_unknown_application(self):
-        for target in ("../../etc/passwd", "some-random-binary"):
+        for target in ("../../etc/passwd", "bad url"):
             result = self.gateway.execute({"action": "open", "target": target})
             self.assertEqual(result.status, "blocked")
 

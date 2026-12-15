@@ -136,12 +136,19 @@ class LinuxDesktopAdapter:
             return False
         try:
             parsed = urlsplit(url)
-            return (
-                parsed.scheme in {"http", "https"}
-                and bool(parsed.hostname)
-                and parsed.username is None
-                and parsed.password is None
-            )
+            hostname = parsed.hostname
+            if (
+                parsed.scheme not in {"http", "https"}
+                or not hostname
+                or hostname in {".", ".."}
+                or hostname.startswith(".")
+                or hostname.endswith(".")
+                or len(hostname) > 253
+                or parsed.username is not None
+                or parsed.password is not None
+            ):
+                return False
+            return True
         except ValueError:
             return False
 

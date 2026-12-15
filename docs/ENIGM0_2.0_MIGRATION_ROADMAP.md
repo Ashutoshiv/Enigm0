@@ -27,13 +27,18 @@ This is an evolution of ENIGM0, not a rebrand or a replacement.
 - [x] Create isolated feature branch.
 - [x] Perform static architecture audit.
 - [x] Add a pure, testable action/command policy module.
-- [x] Add unit tests for policy decisions (16 tests passing in GitHub Actions, Python 3.12).
+- [x] Add unit tests for policy decisions (27 tests currently passing in GitHub Actions, Python 3.12).
 - [ ] Establish a single documented backend startup path before changing runtime wiring.
 
 **Gate:** policy tests pass; no command is executed by the policy module.
 
 ### Phase 1 — Linux compatibility and service boundaries
 
+- [x] Add an in-memory, expiring, single-use approval registry bound to the exact action and resource.
+- [x] Add a Linux desktop launcher for a short, fixed application allowlist; launch uses argv directly and never invokes a shell.
+- [x] Add unit tests for approval expiry boundaries, exact-resource matching, replay prevention and launcher behavior.
+- [ ] Add authenticated/local-only API routes for preview, approve, reject and execute; do not expose approval methods through unauthenticated routes.
+- [ ] Replace Windows-only application launch and PowerShell agent assumptions with Linux tool adapters.
 - Replace Windows-only application launch and PowerShell agent assumptions with Linux tool adapters.
 - Move import-time work behind explicit factories/startup functions.
 - Remove conflicting lock-file ownership and define one process lifecycle.

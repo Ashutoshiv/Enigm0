@@ -33,6 +33,7 @@ _PASSIVE_ACTIONS = {
     "read_memory",
     "read_cyber_intel",
     "read_cve",
+    "market_data",
 }
 
 # These operations may be legitimate, but must be previewed and approved.
@@ -61,6 +62,7 @@ _BLOCKED_ACTIONS = {
     "disable_security",
     "privilege_escalation",
     "arbitrary_code_execution",
+    "agent_task",
     "unrestricted_self_edit",
 }
 

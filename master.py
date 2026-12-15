@@ -67,7 +67,7 @@ if not GROQ_API_KEY:
 
 client = Groq(api_key=GROQ_API_KEY)
 voice_engine = NeuralVoice()
-omni_logger = OmniLogger()
+omni_logger = OmniLogger(enabled=os.getenv("ENIGM0_ENABLE_OMNI_LOGGER", "false").lower() == "true")
 
 # Initialize Vision
 try:
@@ -193,10 +193,10 @@ def ask_local_ai(user_command):
         "Analyze the user's intent and respond ONLY with a valid JSON object containing an 'action' and a 'target'. "
         "Valid actions: 'open', 'type', 'remember', 'chat', 'vision', 'api', 'cyber', or 'cve'. "
         "Rules: "
-        "1. SCREEN CONTROL (Clicking, scrolling, playing videos on screen): action='agent', target='Use pyautogui to press Tab multiple times and Enter to play the video.' "
-        "2. GENERAL PC CONTROL/CODING: action='agent', target=exact instructions. "
+        "1. SCREEN CONTROL: action='vision' only to inspect the screen after explicit approval. Do not automate clicks or keystrokes. "
+        "2. PC AUTOMATION OR CODING TASKS: explain the request using action='chat'; do not generate or execute agent code. "
         "3. OPENING A BRAND NEW WEBSITE OR APP: action='open', target='www.url.com' or 'app_name'. (Do NOT use this to interact with a page already open). "
-        "4. UPGRADE/REWRITE SYSTEM SOURCE CODE: action='evolve', target=what to build/fix. "
+        "4. SOURCE-CODE MODIFICATION: explain that self-editing is disabled pending a reviewed patch workflow. "
         "5. Live Crypto Price: action='api', target='crypto:<coin_name>'. "
         "6. Live Weather: action='api', target='weather:<city_name>'. "
         "7. General Web Search: action='api', target='search:<query>'. "
@@ -401,7 +401,7 @@ def main():
 
                 print(f"[*] Analyzing Command: {command}")
                 ai_decision = ask_local_ai(command)
-                result_message = execute_command(ai_decision, origin="voice")
+                result_message = execute_command(ai_decision, origin="terminal")
                 speak(result_message)
 
 if __name__ == "__main__":

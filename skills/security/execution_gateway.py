@@ -123,7 +123,8 @@ class ActionExecutionGateway:
             if app_id:
                 return "open_app", "launch_app", app_id
             return "open_url", "open_url", None
-        return action, "handler", None
+        # Do not expose policy-only capabilities until a concrete executor exists.
+        return "", "handler", None
 
     def execute(
         self,
@@ -142,7 +143,7 @@ class ActionExecutionGateway:
         policy_action, operation, app_id = self._policy_action(action, target)
         if not policy_action:
             return GatewayOutcome(
-                "blocked", action, "This request is not a supported passive API query."
+                "blocked", action, "Unsupported or unimplemented action; denied by default."
             )
 
         if action == "open" and operation == "open_url":

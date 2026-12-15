@@ -264,7 +264,7 @@ const MainContent = () => {
       if (!response.ok) {
         throw new Error(payload.detail ?? 'Approval response failed');
       }
-      setApprovalMessage(payload.message ?? `Request ${decision}d.`);
+      setApprovalMessage(payload.message ?? (decision === 'approve' ? 'Request approved.' : 'Request rejected.'));
       await refreshApprovals();
     } catch (error) {
       setApprovalMessage(error instanceof Error ? error.message : 'Approval response failed.');
@@ -373,7 +373,7 @@ const MainContent = () => {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-semibold text-zinc-100">
-                    {approval.policy_action.replaceAll('_', ' ')}
+                    {approval.policy_action.replace(/_/g, ' ')}
                   </span>
                   <span className="rounded-full border border-white/10 px-2 py-0.5 text-[10px] uppercase tracking-wider text-zinc-400">
                     {approval.origin}

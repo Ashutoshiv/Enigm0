@@ -26,6 +26,7 @@ skills/temp_agent_script.py
 Local Databases (CRITICAL: Do not push massive vector databases!)
 
 brain/chroma_db/
+brain/memory_data/
 
 OS generated files
 

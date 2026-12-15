@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { create } from 'zustand';
 import {
@@ -7,6 +7,17 @@ import {
   PanelLeftOpen, PanelRightClose, PanelRightOpen, Send, Paperclip, 
   Bot, Clock
 } from 'lucide-react';
+
+type PendingApproval = {
+  ticket_id: string;
+  action: string;
+  policy_action: string;
+  target: string;
+  origin: string;
+  expires_at: number;
+};
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8000';
 
 // --- GLOBAL STATE MANAGEMENT (Zustand) ---
 interface AppState {
@@ -217,7 +228,49 @@ const RightPanel = () => {
 const MainContent = () => {
   const { messages, isThinking, addMessage, setIsThinking } = useAppStore();
   const [inputText, setInputText] = useState('');
+  const [pendingApprovals, setPendingApprovals] = useState<PendingApproval[]>([]);
+  const [approvalMessage, setApprovalMessage] = useState('');
   const endOfMessagesRef = useRef<HTMLDivElement>(null);
+
+  const refreshApprovals = useCallback(async () => {
+    try {
+      const response = await fetch(`${API_BASE}/api/approvals/pending`, {
+        cache: 'no-store',
+      });
+      if (!response.ok) throw new Error('Approval queue unavailable');
+      const payload = await response.json();
+      setPendingApprovals(Array.isArray(payload.items) ? payload.items : []);
+    } catch (error) {
+      console.warn('[Nexus] Approval queue unavailable:', error);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshApprovals();
+    const timer = window.setInterval(() => void refreshApprovals(), 1500);
+    return () => window.clearInterval(timer);
+  }, [refreshApprovals]);
+
+  const respondToApproval = async (ticketId: string, decision: 'approve' | 'reject') => {
+    try {
+      const response = await fetch(
+        `${API_BASE}/api/approvals/${encodeURIComponent(ticketId)}/${decision}`,
+        {
+          method: 'POST',
+          headers: { 'X-ENIGM0-Approval': 'explicit-user-approval' },
+        },
+      );
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload.detail ?? 'Approval response failed');
+      }
+      setApprovalMessage(payload.message ?? `Request ${decision}d.`);
+      await refreshApprovals();
+    } catch (error) {
+      setApprovalMessage(error instanceof Error ? error.message : 'Approval response failed.');
+      await refreshApprovals();
+    }
+  };
   
   // Create a reference to hold our permanent WebSocket connection
   const wsRef = useRef<WebSocket | null>(null);
@@ -304,6 +357,60 @@ const MainContent = () => {
 
   return (
     <div className="flex-1 h-full flex flex-col px-4 relative z-0 min-w-0">
+      {pendingApprovals.length > 0 && (
+        <div className="max-w-3xl mx-auto w-full pt-3 space-y-3 shrink-0">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-300">
+              Pending approvals
+            </p>
+            <span className="text-xs text-zinc-500">{pendingApprovals.length} request(s)</span>
+          </div>
+          {pendingApprovals.map((approval) => (
+            <div
+              key={approval.ticket_id}
+              className="rounded-xl border border-amber-400/25 bg-amber-400/5 p-4 shadow-lg"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold text-zinc-100">
+                    {approval.policy_action.replaceAll('_', ' ')}
+                  </span>
+                  <span className="rounded-full border border-white/10 px-2 py-0.5 text-[10px] uppercase tracking-wider text-zinc-400">
+                    {approval.origin}
+                  </span>
+                </div>
+                <span className="text-[11px] text-zinc-500">
+                  Expires {new Date(approval.expires_at * 1000).toLocaleTimeString()}
+                </span>
+              </div>
+              <pre className="mt-3 max-h-28 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-black/30 p-3 text-xs leading-relaxed text-zinc-300">
+                {approval.target}
+              </pre>
+              <div className="mt-3 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => void respondToApproval(approval.ticket_id, 'reject')}
+                  className="rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-300 hover:bg-white/5"
+                >
+                  Reject
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void respondToApproval(approval.ticket_id, 'approve')}
+                  className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
+                >
+                  Approve once
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {approvalMessage && (
+        <div className="max-w-3xl mx-auto w-full pt-2 text-xs text-zinc-400" role="status">
+          {approvalMessage}
+        </div>
+      )}
       <div className="flex-1 overflow-y-auto pb-4 scrollbar-hide flex flex-col gap-6 pt-8 pr-2">
         
         {messages.map((msg) => (

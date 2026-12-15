@@ -4,7 +4,7 @@ import asyncio
 import threading
 import time
 import os
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 # --- AUTO-CLEANUP PROTOCOL ---
@@ -37,11 +37,53 @@ app = FastAPI()
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "X-ENIGM0-Approval"],
 )
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok", "service": "enigm0-api"}
+
+
+@app.get("/api/approvals/pending")
+async def pending_approvals():
+    return {"items": await asyncio.to_thread(master.list_pending_approvals)}
+
+
+def _check_approval_origin(approval_header: str | None):
+    if approval_header != "explicit-user-approval":
+        raise HTTPException(status_code=403, detail="Explicit desktop approval header is required.")
+
+
+@app.post("/api/approvals/{ticket_id}/approve")
+async def approve_pending_action(
+    ticket_id: str,
+    approval_header: str | None = Header(default=None, alias="X-ENIGM0-Approval"),
+):
+    _check_approval_origin(approval_header)
+    result = await asyncio.to_thread(master.approve_action, ticket_id)
+    if result.get("status") == "not_found":
+        raise HTTPException(status_code=404, detail=result.get("message"))
+    if result.get("status") == "expired":
+        raise HTTPException(status_code=410, detail=result.get("message"))
+    return result
+
+
+@app.post("/api/approvals/{ticket_id}/reject")
+async def reject_pending_action(
+    ticket_id: str,
+    approval_header: str | None = Header(default=None, alias="X-ENIGM0-Approval"),
+):
+    _check_approval_origin(approval_header)
+    result = await asyncio.to_thread(master.reject_action, ticket_id)
+    if result.get("status") == "not_found":
+        raise HTTPException(status_code=404, detail=result.get("message"))
+    return result
+
 
 def autonomous_voice_core():
     print("[*] Autonomous Voice Core Online. Awaiting 'Hey Jarvis'...")
@@ -81,7 +123,7 @@ def autonomous_voice_core():
                     
                     print(f"[*] Voice Command Received: {command}")
                     ai_decision = master.ask_local_ai(command)
-                    result_message = master.execute_command(ai_decision)
+                    result_message = master.execute_command(ai_decision, origin='voice')
                     
                     # 3. SILENT EXECUTION: Prevent him from reading paragraphs of terminal output out loud
                     if ai_decision.get("action") in ["agent", "evolve", "cyber"]:
@@ -117,20 +159,37 @@ async def websocket_endpoint(websocket: WebSocket):
             def process_ai():
                 ai_decision = master.ask_local_ai(user_msg)
                 action = ai_decision.get("action", "chat")
-                
+
                 if action == "chat":
                     recent_memory = "\n".join(master.active_chat_history[-6:])
-                    memory_injected_query = f"Recent Conversation Context:\n{recent_memory}\n\nUser's Current Command: {user_msg}"
+                    memory_injected_query = (
+                        f"Recent Conversation Context:\n{recent_memory}"
+                        f"\n\nUser's Current Command: {user_msg}"
+                    )
                     ai_decision["target"] = memory_injected_query
-                
-                res = master.execute_command(ai_decision)
-                master.active_chat_history.append(f"J.A.R.V.I.S.: {res}")
-                return action, res
-                
-            action, result_message = await asyncio.to_thread(process_ai)
-            
-            await websocket.send_json({"role": "jarvis", "action": action, "text": result_message})
-            asyncio.create_task(asyncio.to_thread(master.speak, result_message))
+
+                outcome = master.execute_command(
+                    ai_decision, origin="web", include_metadata=True
+                )
+                return action, outcome
+
+            action, outcome = await asyncio.to_thread(process_ai)
+
+            response_role = (
+                "approval_required"
+                if outcome.get("status") == "approval_required"
+                else "jarvis"
+            )
+            result_message = outcome.get("message", "The request could not be completed.")
+            await websocket.send_json({
+                "role": response_role,
+                "action": action,
+                "text": result_message,
+                "approval": outcome.get("approval"),
+                "status": outcome.get("status"),
+            })
+            if outcome.get("status") != "approval_required":
+                asyncio.create_task(asyncio.to_thread(master.speak, result_message))
             
     except WebSocketDisconnect:
         print("\n[!] React UI Disconnected from WebSockets.")

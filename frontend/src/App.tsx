@@ -15,6 +15,7 @@ type PendingApproval = {
   target: string;
   origin: string;
   expires_at: number;
+  warning?: string | null;
 };
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8000';
@@ -386,6 +387,11 @@ const MainContent = () => {
               <pre className="mt-3 max-h-28 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-black/30 p-3 text-xs leading-relaxed text-zinc-300">
                 {approval.target}
               </pre>
+              {approval.warning && (
+                <p className="mt-2 text-xs leading-relaxed text-amber-200/80">
+                  {approval.warning}
+                </p>
+              )}
               <div className="mt-3 flex justify-end gap-2">
                 <button
                   type="button"

@@ -26,8 +26,8 @@ This is an evolution of ENIGM0, not a rebrand or a replacement.
 - [x] Identify the actual default branch and baseline commit.
 - [x] Create isolated feature branch.
 - [x] Perform static architecture audit.
-- [ ] Add a pure, testable action/command policy module.
-- [ ] Add unit tests for policy decisions.
+- [x] Add a pure, testable action/command policy module.
+- [x] Add unit tests for policy decisions (16 tests passing in GitHub Actions, Python 3.12).
 - [ ] Establish a single documented backend startup path before changing runtime wiring.
 
 **Gate:** policy tests pass; no command is executed by the policy module.

@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 from typing import Callable, Mapping
+from urllib.parse import urlsplit
 
 from skills.security.approval import ApprovalGate, ApprovalTicket
 
@@ -125,6 +126,90 @@ class LinuxDesktopAdapter:
 
     def reject_launch(self, ticket_id: str) -> bool:
         return self.approval_gate.reject(ticket_id)
+
+
+    @staticmethod
+    def _is_safe_web_url(url: str) -> bool:
+        if not isinstance(url, str) or not url or len(url) > 2048:
+            return False
+        if any(ch.isspace() or ord(ch) < 32 for ch in url):
+            return False
+        try:
+            parsed = urlsplit(url)
+            return (
+                parsed.scheme in {"http", "https"}
+                and bool(parsed.hostname)
+                and parsed.username is None
+                and parsed.password is None
+            )
+        except ValueError:
+            return False
+
+    def request_open_url(self, url: str) -> LaunchPreview:
+        """Create an approval preview for opening one exact HTTP(S) URL."""
+        if not self._is_linux():
+            return LaunchPreview(
+                LaunchStatus.UNAVAILABLE, "browser", None, None,
+                "The Linux desktop adapter is unavailable on this platform.",
+            )
+        if not self._is_safe_web_url(url):
+            return LaunchPreview(
+                LaunchStatus.BLOCKED, "browser", None, None,
+                "Only valid HTTP(S) URLs without embedded credentials are allowed.",
+            )
+        executable = self._resolve("browser")
+        if executable is None:
+            return LaunchPreview(
+                LaunchStatus.UNAVAILABLE, "browser", None, None,
+                "The configured browser is not installed or executable.",
+            )
+        ticket = self.approval_gate.request("open_url", f"url:{url}")
+        return LaunchPreview(
+            LaunchStatus.APPROVAL_REQUIRED, "browser", executable, ticket,
+            "Approval required to open the exact URL.",
+        )
+
+    def launch_url(self, url: str, ticket_id: str) -> LaunchResult:
+        """Open one validated HTTP(S) URL after consuming its exact approval."""
+        if not self._is_linux():
+            return LaunchResult(
+                LaunchStatus.UNAVAILABLE, "browser", None,
+                "The Linux desktop adapter is unavailable on this platform.",
+            )
+        if not self._is_safe_web_url(url):
+            return LaunchResult(
+                LaunchStatus.BLOCKED, "browser", None,
+                "Only valid HTTP(S) URLs without embedded credentials are allowed.",
+            )
+        executable = self._resolve("browser")
+        if executable is None:
+            return LaunchResult(
+                LaunchStatus.UNAVAILABLE, "browser", None,
+                "The configured browser is not installed or executable.",
+            )
+        if not self.approval_gate.consume(ticket_id, "open_url", f"url:{url}"):
+            return LaunchResult(
+                LaunchStatus.APPROVAL_REQUIRED, "browser", None,
+                "A valid, unexpired, matching, unused approval is required.",
+            )
+        try:
+            process = self._popen(
+                [executable, url],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                close_fds=True,
+                start_new_session=True,
+            )
+        except OSError as exc:
+            return LaunchResult(
+                LaunchStatus.ERROR, "browser", None,
+                f"Browser launch failed: {exc}",
+            )
+        return LaunchResult(
+            LaunchStatus.STARTED, "browser", getattr(process, "pid", None),
+            "Browser launch request sent.",
+        )
 
     def launch_application(self, app_id: str, ticket_id: str) -> LaunchResult:
         """Start an allowlisted application after consuming an exact approval."""

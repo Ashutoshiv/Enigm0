@@ -27,7 +27,8 @@ This is an evolution of ENIGM0, not a rebrand or a replacement.
 - [x] Create isolated feature branch.
 - [x] Perform static architecture audit.
 - [x] Add a pure, testable action/command policy module.
-- [x] Add unit tests for policy decisions and the execution gateway (38 tests passed in GitHub Actions, Python 3.12, at the initial integration checkpoint).
+- [x] Add unit tests for policy decisions and the execution gateway (39 tests passed in GitHub Actions, Python 3.12, after gateway, URL-launch and memory integration).
+- [x] Document local environment configuration, approval behavior and privacy defaults in `docs/ENIGM0_2.0_LOCAL_CONFIGURATION.md`.
 - [ ] Establish a single documented backend startup path before changing runtime wiring.
 
 **Gate:** policy tests pass; no command is executed by the policy module.

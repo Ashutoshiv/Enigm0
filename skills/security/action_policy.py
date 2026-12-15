@@ -162,7 +162,16 @@ def assess_shell_command(command: str) -> PolicyResult:
     if not parts:
         return PolicyResult(Decision.BLOCK, "Empty command.", "shell")
 
-    executable = parts[0].rsplit("/", 1)[-1]
+    # Do not allow PATH-qualified binaries to inherit the bare-command allowlist.
+    # A future executor must also resolve the executable from a fixed trusted path.
+    if "/" in parts[0]:
+        return PolicyResult(
+            Decision.REQUIRE_APPROVAL,
+            "Path-qualified executables are not eligible for automatic execution.",
+            "shell",
+        )
+
+    executable = parts[0]
     arguments = tuple(parts[1:])
 
     if executable in _BLOCKED_COMMANDS:

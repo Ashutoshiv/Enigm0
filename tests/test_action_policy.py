@@ -44,6 +44,10 @@ class ActionPolicyTests(unittest.TestCase):
         result = assess_shell_command("pacman -S dolphin")
         self.assertEqual(result.decision, Decision.REQUIRE_APPROVAL)
 
+    def test_path_qualified_diagnostic_requires_approval(self):
+        result = assess_shell_command("/usr/bin/uname")
+        self.assertEqual(result.decision, Decision.REQUIRE_APPROVAL)
+
     def test_privilege_command_is_blocked(self):
         result = assess_shell_command("sudo pacman -Syu")
         self.assertEqual(result.decision, Decision.BLOCK)

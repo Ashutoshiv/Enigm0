@@ -125,11 +125,9 @@ def autonomous_voice_core():
                     ai_decision = master.ask_local_ai(command)
                     result_message = master.execute_command(ai_decision, origin='voice')
                     
-                    # 3. SILENT EXECUTION: Prevent him from reading paragraphs of terminal output out loud
-                    if ai_decision.get("action") in ["agent", "evolve", "cyber"]:
-                        master.speak("Task execution complete, sir.")
+                    if result_message.startswith("Approval required"):
+                        master.speak("I need your approval in the ENIGM0 desktop interface.")
                     else:
-                        # Only speak full answers for casual chats, weather, or crypto
                         master.speak(result_message)
                     
         except Exception as e:

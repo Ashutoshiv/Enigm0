@@ -78,6 +78,7 @@ _SAFE_DIAGNOSTIC_COMMANDS = {
     "free",
     "df",
     "date",
+    "uname",
 }
 
 _SAFE_DIAGNOSTIC_WITH_FLAGS = {
@@ -96,7 +97,7 @@ _BLOCKED_COMMANDS = {
 
 # Shell composition, redirection, command substitution and multiline commands
 # are not accepted by the first-generation command interface.
-_SHELL_CONTROL = re.compile(r"[;&|<>\x00\n\r`]")
+_SHELL_CONTROL = re.compile(r"[;&|<>$\x00\n\r`]")
 
 
 def assess_action(action: str, target: str = "") -> PolicyResult:

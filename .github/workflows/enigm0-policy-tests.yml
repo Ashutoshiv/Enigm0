@@ -1,4 +1,4 @@
-name: ENIGM0 policy tests
+name: ENIGM0 policy and frontend checks
 
 on:
   push:
@@ -23,8 +23,34 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Compile policy and tests
-        run: python -m compileall -q skills/security tests
+      - name: Compile backend and security modules
+        run: >-
+          python -m compileall -q
+          skills/security skills/linux
+          brain/vision.py senses/omni_logger.py senses/mobile_bridge.py
+          master.py api_server.py tests
 
-      - name: Run policy unit tests
+      - name: Run policy and gateway unit tests
         run: python -m unittest discover -s tests -v
+
+  frontend-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Type-check and build frontend
+        run: npm run build

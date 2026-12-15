@@ -87,11 +87,6 @@ async def reject_pending_action(
 
 def autonomous_voice_core():
     print("[*] Autonomous Voice Core Online. Awaiting 'Hey Jarvis'...")
-    try:
-        master.start_background_services()
-    except Exception as e:
-        print(f"[!] Background service error: {e}")
-    
     time.sleep(2)
     try:
         master.speak("System online. I am running in the background, sir.")
@@ -136,8 +131,18 @@ def autonomous_voice_core():
 
 @app.on_event("startup")
 def startup_event():
-    print("[*] Web Server Online. Launching Voice Engine...")
-    threading.Thread(target=autonomous_voice_core, daemon=True).start()
+    print("[*] Web Server Online. Starting configured background integrations...")
+    try:
+        master.start_background_services()
+    except Exception as e:
+        print(f"[!] Background service error: {e}")
+
+    voice_enabled = os.getenv("ENIGM0_ENABLE_VOICE", "false").strip().lower() == "true"
+    if voice_enabled:
+        print("[*] Voice core explicitly enabled by ENIGM0_ENABLE_VOICE.")
+        threading.Thread(target=autonomous_voice_core, daemon=True).start()
+    else:
+        print("[*] Voice core disabled. Set ENIGM0_ENABLE_VOICE=true to enable microphone and wake-word listening.")
 
 @app.websocket("/ws/chat")
 async def websocket_endpoint(websocket: WebSocket):

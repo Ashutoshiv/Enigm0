@@ -8,6 +8,7 @@ Copy the root `.env.example` to `.env` and enter credentials locally. Keep `.env
 - `TELEGRAM_BOT_TOKEN`: optional Telegram bot token.
 - `TELEGRAM_ALLOWED_CHAT_ID`: required numeric chat ID. The Telegram bridge remains disabled when it is missing; it no longer trusts the first sender.
 - `ENIGM0_ENABLE_OMNI_LOGGER`: leave `false` unless active-window and clipboard observation is deliberately enabled.
+- `ENIGM0_ENABLE_VOICE`: defaults to `false`. Set to `true` only when you intend to start wake-word and microphone listening. The API/UI can run without microphone activation.
 
 ## Approval behavior
 

@@ -10,7 +10,6 @@ import threading
 import time
 from dataclasses import dataclass
 from typing import Callable
-from urllib.parse import urlsplit
 
 from skills.linux.desktop import LaunchStatus, LinuxDesktopAdapter
 from skills.security.action_policy import Decision, assess_action
@@ -137,6 +136,8 @@ class ActionExecutionGateway:
         action = str(ai_response.get("action") or "").strip().lower()
         target_value = ai_response.get("target", "")
         target = target_value if isinstance(target_value, str) else str(target_value)
+        if len(target) > 10000:
+            return GatewayOutcome("blocked", action, "Request target exceeds the 10,000-character safety limit.")
 
         policy_action, operation, app_id = self._policy_action(action, target)
         if not policy_action:

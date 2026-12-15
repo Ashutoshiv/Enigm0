@@ -95,6 +95,30 @@ class LinuxDesktopAdapterTests(unittest.TestCase):
         self.assertTrue(kwargs["close_fds"])
         self.assertTrue(kwargs["start_new_session"])
 
+
+    def test_url_launch_requires_exact_approval(self):
+        url = "https://example.com/path?q=1"
+        preview = self.adapter.request_open_url(url)
+        self.assertEqual(preview.status, LaunchStatus.APPROVAL_REQUIRED)
+        self.popen.assert_not_called()
+
+        result = self.adapter.launch_url(url, preview.ticket.ticket_id)
+        self.assertEqual(result.status, LaunchStatus.APPROVAL_REQUIRED)
+        self.popen.assert_not_called()
+
+        self.assertTrue(self.gate.approve(preview.ticket.ticket_id))
+        result = self.adapter.launch_url(url, preview.ticket.ticket_id)
+        self.assertEqual(result.status, LaunchStatus.STARTED)
+        args, kwargs = self.popen.call_args
+        self.assertEqual(args[0], [self.executable, url])
+        self.assertNotIn("shell", kwargs)
+
+    def test_url_with_embedded_credentials_is_blocked(self):
+        preview = self.adapter.request_open_url("https://user:password@example.com")
+        self.assertEqual(preview.status, LaunchStatus.BLOCKED)
+        self.assertIsNone(preview.ticket)
+        self.popen.assert_not_called()
+
     def test_approval_cannot_be_replayed(self):
         preview = self.adapter.request_launch("browser")
         self.adapter.approve_launch(preview.ticket.ticket_id)

@@ -17,6 +17,7 @@ class FakeTelegramBot:
         self.stop_polling = Mock(
             side_effect=self.polling_stopped.set
         )
+        self.stop_bot = Mock()
         self.reply_to = Mock()
         self.send_chat_action = Mock()
 
@@ -122,18 +123,67 @@ class TestTelegramBridge(unittest.TestCase):
             "Hello from ENIGM0",
         )
 
-    def test_shutdown_timeout_retains_worker_reference(self):
+    def test_shutdown_timeout_retains_polling_worker_reference(self):
         bridge = self.create_bridge()
+        bridge._stop_timeout = 0.05
 
         fake_thread = Mock()
         fake_thread.is_alive.side_effect = [True, True]
         bridge._thread = fake_thread
 
-        with self.assertRaises(TimeoutError):
+        with self.assertRaisesRegex(TimeoutError, "polling worker"):
             bridge.stop()
 
-        fake_thread.join.assert_called_once_with(timeout=30)
+        fake_thread.join.assert_called_once()
+        self.assertGreater(fake_thread.join.call_args.kwargs["timeout"], 0)
         self.assertIs(bridge._thread, fake_thread)
+        bridge.bot.stop_bot.assert_not_called()
+
+    def test_shutdown_waits_for_message_handler_pool_and_can_be_retried(self):
+        bridge = self.create_bridge()
+        bridge._stop_timeout = 0.05
+        release_worker = threading.Event()
+        shutdown_started = threading.Event()
+
+        def block_worker_pool_shutdown():
+            shutdown_started.set()
+            release_worker.wait()
+
+        bridge.bot.stop_bot.side_effect = block_worker_pool_shutdown
+        bridge.run_in_background()
+        self.assertTrue(bridge.bot.polling_started.wait(timeout=1))
+
+        with self.assertRaisesRegex(TimeoutError, "message-handler workers"):
+            bridge.stop()
+
+        self.assertTrue(shutdown_started.wait(timeout=1))
+        self.assertFalse(bridge._stopped)
+        self.assertIsNotNone(bridge._shutdown_thread)
+
+        release_worker.set()
+        bridge._shutdown_thread.join(timeout=1)
+
+        self.assertTrue(bridge.stop())
+        self.assertTrue(bridge._stopped)
+        self.assertIsNone(bridge._thread)
+        bridge.bot.stop_bot.assert_called_once()
+
+    def test_stop_fails_closed_when_handler_pool_shutdown_is_unavailable(self):
+        bridge = self.create_bridge()
+        bridge.bot.stop_bot = None
+
+        with self.assertRaisesRegex(RuntimeError, "cannot be verified"):
+            bridge.stop()
+
+        self.assertFalse(bridge._stopped)
+
+    def test_background_bridge_does_not_restart_a_finished_poller(self):
+        bridge = self.create_bridge()
+        bridge._thread = Mock()
+        bridge._thread.is_alive.return_value = False
+
+        with self.assertRaisesRegex(RuntimeError, "has exited"):
+            bridge.run_in_background()
 
     def test_start_listening_does_not_poll_after_stop(self):
         bridge = self.create_bridge()
@@ -165,6 +215,8 @@ class TestTelegramBridge(unittest.TestCase):
 
         self.assertTrue(result)
         bridge.bot.stop_polling.assert_called_once()
+        bridge.bot.stop_bot.assert_called_once()
+        self.assertTrue(bridge._stopped)
         self.assertIsNone(bridge._thread)
 
     def test_stop_without_started_worker_is_safe(self):
@@ -174,6 +226,8 @@ class TestTelegramBridge(unittest.TestCase):
 
         self.assertTrue(result)
         bridge.bot.stop_polling.assert_called_once()
+        bridge.bot.stop_bot.assert_called_once()
+        self.assertTrue(bridge._stopped)
         self.assertIsNone(bridge._thread)
 
 

@@ -19,6 +19,7 @@ class FakeTelegramBot:
         )
         self.stop_bot = Mock()
         self.reply_to = Mock()
+        self.send_message = Mock()
         self.send_chat_action = Mock()
 
     def message_handler(self, func=None, **kwargs):
@@ -221,9 +222,115 @@ class TestTelegramBridge(unittest.TestCase):
             123456,
             "typing",
         )
-        bridge.bot.reply_to.assert_called_once_with(
-            message,
+        bridge.bot.send_message.assert_called_once_with(
+            123456,
             "Hello from ENIGM0",
+        )
+        bridge.bot.reply_to.assert_not_called()
+
+
+    def test_start_command_sends_welcome_without_calling_ai(self):
+        brain = Mock()
+        execute = Mock()
+        bridge = self.create_bridge(brain, execute)
+        message = self.create_message(
+            chat_id=123456,
+            user_id=123456,
+            text="/start",
+        )
+
+        bridge.bot.handlers[0](message)
+
+        brain.assert_not_called()
+        execute.assert_not_called()
+        bridge.bot.send_message.assert_called_once_with(
+            123456,
+            "ENIGM0 is online. Your Telegram account is authorized. "
+            "Send me a message to talk to your configured AI provider.",
+        )
+        bridge.bot.reply_to.assert_not_called()
+        bridge.bot.send_chat_action.assert_not_called()
+
+    def test_start_command_with_bot_mention_sends_welcome(self):
+        bridge = self.create_bridge()
+        message = self.create_message(
+            chat_id=123456,
+            user_id=123456,
+            text="/start@Enigm0_bot",
+        )
+
+        bridge.bot.handlers[0](message)
+
+        bridge.bot.send_message.assert_called_once()
+        bridge.brain_function.assert_not_called()
+
+    def test_help_command_does_not_call_ai(self):
+        bridge = self.create_bridge()
+        message = self.create_message(
+            chat_id=123456,
+            user_id=123456,
+            text="/help",
+        )
+
+        bridge.bot.handlers[0](message)
+
+        bridge.brain_function.assert_not_called()
+        bridge.execute_function.assert_not_called()
+        bridge.bot.send_message.assert_called_once_with(
+            123456,
+            "Send a text message to talk to ENIGM0. "
+            "Only the configured private Telegram account is authorized.",
+        )
+
+    def test_message_delivery_does_not_require_reply_to_source_message(self):
+        bridge = self.create_bridge(
+            brain_function=Mock(return_value={"action": "chat", "target": "hello"}),
+            execute_function=Mock(return_value="hello"),
+        )
+        message = self.create_message(123456, "hello")
+
+        bridge.bot.handlers[0](message)
+
+        bridge.bot.send_message.assert_called_once_with(123456, "hello")
+        bridge.bot.reply_to.assert_not_called()
+
+    def test_typing_indicator_failure_does_not_block_ai_response(self):
+        bridge = self.create_bridge(
+            brain_function=Mock(return_value={"action": "chat", "target": "hello"}),
+            execute_function=Mock(return_value="hello"),
+        )
+        bridge.bot.send_chat_action.side_effect = RuntimeError("typing unavailable")
+        message = self.create_message(123456, "hello")
+
+        bridge.bot.handlers[0](message)
+
+        bridge.brain_function.assert_called_once_with("hello")
+        bridge.bot.send_message.assert_called_once_with(123456, "hello")
+
+    def test_ai_processing_failure_sends_standalone_error_message(self):
+        bridge = self.create_bridge(
+            brain_function=Mock(side_effect=RuntimeError("provider unavailable"))
+        )
+        message = self.create_message(123456, "hello")
+
+        bridge.bot.handlers[0](message)
+
+        bridge.bot.send_message.assert_called_once_with(
+            123456,
+            "System error while processing the request.",
+        )
+        bridge.bot.reply_to.assert_not_called()
+
+    def test_empty_text_message_uses_standalone_message_delivery(self):
+        bridge = self.create_bridge()
+        message = self.create_message(123456, "")
+
+        bridge.bot.handlers[0](message)
+
+        bridge.brain_function.assert_not_called()
+        bridge.bot.send_message.assert_called_once_with(
+            123456,
+            "Please send a text command.",
         )
 
     def test_shutdown_timeout_retains_polling_worker_reference(self):

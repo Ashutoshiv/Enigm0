@@ -1,4 +1,5 @@
 import threading
+import time
 
 import telebot
 
@@ -17,6 +18,11 @@ class TelegramBridge:
         self.execute_function = execute_function
         self._thread = None
         self._stop_event = threading.Event()
+        self._stop_timeout = 30.0
+        self._shutdown_thread = None
+        self._shutdown_error = None
+        self._shutdown_started = False
+        self._stopped = False
 
         print("[*] Mobile Bridge initialized with a configured chat allowlist.")
 
@@ -49,10 +55,18 @@ class TelegramBridge:
             self.bot.polling(non_stop=True)
 
     def run_in_background(self):
-        if self._thread is not None and self._thread.is_alive():
-            return
+        if self._stopped or self._shutdown_started or self._stop_event.is_set():
+            raise RuntimeError(
+                "A stopped Telegram Bridge cannot be restarted; create a new bridge."
+            )
 
-        self._stop_event.clear()
+        if self._thread is not None:
+            if self._thread.is_alive():
+                return
+            raise RuntimeError(
+                "Telegram polling worker has exited; create a new bridge."
+            )
+
         self._thread = threading.Thread(
             target=self.start_listening,
             name="ENIGM0-TelegramBridge",
@@ -61,8 +75,19 @@ class TelegramBridge:
         self._thread.start()
         print("[*] Mobile Bridge is listening for the configured Telegram chat.")
 
+    def _close_telegram_workers(self):
+        """Close pyTelegramBotAPI's handler pool from a bounded helper thread."""
+        try:
+            self.bot.stop_bot()
+        except Exception as exc:
+            self._shutdown_error = exc
+
     def stop(self):
-        """Stop Telegram polling and verify that its worker exits."""
+        """Stop polling, then wait for the Telegram handler workers to exit."""
+        if self._stopped:
+            return True
+
+        deadline = time.monotonic() + self._stop_timeout
         self._stop_event.set()
 
         try:
@@ -70,15 +95,55 @@ class TelegramBridge:
         except Exception as exc:
             print(f"[!] Telegram polling shutdown warning: {exc}")
 
+        # Do not close the handler pool while polling can still enqueue work.
         thread = self._thread
-
         if thread is not None and thread.is_alive():
-            thread.join(timeout=30)
+            thread.join(timeout=max(0.0, deadline - time.monotonic()))
 
         if thread is not None and thread.is_alive():
             raise TimeoutError(
-                "Telegram Bridge worker did not stop within 30 seconds."
+                "Telegram polling worker did not stop before the shutdown deadline."
             )
+
+        # stop_bot() closes and joins pyTelegramBotAPI's separate message-handler
+        # workers. It has no timeout, so isolate it and enforce our own deadline.
+        if not self._shutdown_started:
+            stop_bot = getattr(self.bot, "stop_bot", None)
+            if not callable(stop_bot):
+                raise RuntimeError(
+                    "Telegram client has no stop_bot() method; handler shutdown "
+                    "cannot be verified."
+                )
+
+            self._shutdown_started = True
+            self._shutdown_thread = threading.Thread(
+                target=self._close_telegram_workers,
+                name="ENIGM0-TelegramShutdown",
+                daemon=True,
+            )
+            try:
+                self._shutdown_thread.start()
+            except Exception:
+                self._shutdown_started = False
+                self._shutdown_thread = None
+                raise
+
+        shutdown_thread = self._shutdown_thread
+        if shutdown_thread is not None and shutdown_thread.is_alive():
+            shutdown_thread.join(timeout=max(0.0, deadline - time.monotonic()))
+
+        if shutdown_thread is not None and shutdown_thread.is_alive():
+            raise TimeoutError(
+                "Telegram message-handler workers did not stop before the "
+                "shutdown deadline."
+            )
+
+        if self._shutdown_error is not None:
+            raise RuntimeError(
+                "Telegram message-handler worker shutdown failed."
+            ) from self._shutdown_error
+
         self._thread = None
+        self._stopped = True
         print("[*] Telegram Bridge stopped.")
         return True

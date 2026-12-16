@@ -1,6 +1,11 @@
+import os
+import tempfile
 import unittest
+from unittest.mock import Mock
 
+from skills.linux.desktop import LaunchStatus, LinuxDesktopAdapter
 from skills.security.action_policy import Decision, assess_action
+from skills.security.approval import ApprovalGate
 from skills.security.execution_gateway import ActionExecutionGateway
 
 
@@ -10,6 +15,79 @@ class ActionExecutionGatewayTests(unittest.TestCase):
         self.gateway = ActionExecutionGateway(
             lambda action, target: self.calls.append((action, target)) or f"ran {action}"
         )
+
+    def _build_desktop_gateway(self):
+        temporary_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary_directory.cleanup)
+
+        executable = os.path.join(temporary_directory.name, "firefox")
+        with open(executable, "w", encoding="utf-8") as executable_file:
+            executable_file.write("#!/bin/sh\nexit 0\n")
+        os.chmod(executable, 0o755)
+
+        popen = Mock(return_value=Mock(pid=4321))
+        approval_gate = ApprovalGate()
+        desktop = LinuxDesktopAdapter(
+            approval_gate=approval_gate,
+            app_map={"browser": "firefox"},
+            which=lambda _binary: executable,
+            popen=popen,
+        )
+        gateway = ActionExecutionGateway(
+            lambda action, target: self.calls.append((action, target)) or f"ran {action}",
+            approval_gate=approval_gate,
+            desktop_adapter=desktop,
+        )
+        return gateway, popen, executable
+
+    def test_approved_application_launch_executes_once(self):
+        gateway, popen, executable = self._build_desktop_gateway()
+
+        requested = gateway.execute(
+            {"action": "open", "target": "firefox"},
+            origin="web",
+        )
+        self.assertEqual(requested.status, "approval_required")
+        self.assertEqual(popen.call_count, 0)
+
+        ticket_id = requested.approval["ticket_id"]
+        approved = gateway.approve(ticket_id)
+
+        self.assertEqual(approved["status"], LaunchStatus.STARTED.value)
+        self.assertEqual(popen.call_count, 1)
+        args, kwargs = popen.call_args
+        self.assertEqual(args[0], [executable])
+        self.assertNotIn("shell", kwargs)
+        self.assertEqual(self.calls, [])
+
+        replay = gateway.approve(ticket_id)
+        self.assertEqual(replay["status"], "not_found")
+        self.assertEqual(popen.call_count, 1)
+
+    def test_approved_url_open_executes_once(self):
+        gateway, popen, executable = self._build_desktop_gateway()
+        url = "https://example.com/path?q=1"
+
+        requested = gateway.execute(
+            {"action": "open", "target": url},
+            origin="web",
+        )
+        self.assertEqual(requested.status, "approval_required")
+        self.assertEqual(popen.call_count, 0)
+
+        ticket_id = requested.approval["ticket_id"]
+        approved = gateway.approve(ticket_id)
+
+        self.assertEqual(approved["status"], LaunchStatus.STARTED.value)
+        self.assertEqual(popen.call_count, 1)
+        args, kwargs = popen.call_args
+        self.assertEqual(args[0], [executable, url])
+        self.assertNotIn("shell", kwargs)
+        self.assertEqual(self.calls, [])
+
+        replay = gateway.approve(ticket_id)
+        self.assertEqual(replay["status"], "not_found")
+        self.assertEqual(popen.call_count, 1)
 
     def test_passive_chat_executes_without_approval(self):
         result = self.gateway.execute({"action": "chat", "target": "hello"}, "web")

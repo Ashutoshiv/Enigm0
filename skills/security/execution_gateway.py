@@ -280,12 +280,32 @@ class ActionExecutionGateway:
             self._processing.add(ticket_id)
 
         try:
-            if pending.operation == "launch_app":
-                result = self.desktop.launch_application(pending.app_id or "", ticket_id)
-                return {"status": result.status.value, "message": result.message, "action": pending.legacy_action}
-            if pending.operation == "open_url":
-                result = self.desktop.launch_url(pending.target, ticket_id)
-                return {"status": result.status.value, "message": result.message, "action": pending.legacy_action}
+            if pending.operation in {"launch_app", "open_url"}:
+                # The gateway is the trusted approval boundary. Mark the ticket
+                # approved here; the desktop adapter then consumes that exact
+                # action/resource ticket immediately before starting the process.
+                if not self.approval_gate.approve(ticket_id):
+                    return {
+                        "status": "expired",
+                        "message": "Approval request expired.",
+                    }
+
+                if pending.operation == "launch_app":
+                    result = self.desktop.launch_application(
+                        pending.app_id or "",
+                        ticket_id,
+                    )
+                else:
+                    result = self.desktop.launch_url(
+                        pending.target,
+                        ticket_id,
+                    )
+
+                return {
+                    "status": result.status.value,
+                    "message": result.message,
+                    "action": pending.legacy_action,
+                }
 
             if not self.approval_gate.approve(ticket_id):
                 return {"status": "expired", "message": "Approval request expired."}

@@ -32,3 +32,7 @@ OS generated files
 
 .DS_Store
 Thumbs.db
+# Local Python virtual environment
+.venv/
+# Runtime instance lock (managed by kernel flock)
+jarvis_bot.lock

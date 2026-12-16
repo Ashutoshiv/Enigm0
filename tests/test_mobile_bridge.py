@@ -1,0 +1,181 @@
+
+import importlib
+import sys
+import threading
+import types
+import unittest
+from unittest.mock import Mock, patch
+
+
+class FakeTelegramBot:
+    def __init__(self, *args, **kwargs):
+        self.polling_started = threading.Event()
+        self.polling_stopped = threading.Event()
+        self.polling_non_stop = None
+        self.handlers = []
+
+        self.stop_polling = Mock(
+            side_effect=self.polling_stopped.set
+        )
+        self.reply_to = Mock()
+        self.send_chat_action = Mock()
+
+    def message_handler(self, func=None, **kwargs):
+        def decorator(handler):
+            self.handlers.append(handler)
+            return handler
+
+        return decorator
+
+    def polling(self, non_stop=False):
+        self.polling_non_stop = non_stop
+        self.polling_started.set()
+        self.polling_stopped.wait(timeout=2)
+
+
+class TestTelegramBridge(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        fake_telebot = types.ModuleType("telebot")
+        fake_telebot.TeleBot = FakeTelegramBot
+
+        with patch.dict(sys.modules, {"telebot": fake_telebot}):
+            cls.mobile_bridge = importlib.import_module(
+                "senses.mobile_bridge"
+            )
+
+    def create_bridge(self, brain_function=None, execute_function=None):
+        if brain_function is None:
+            brain_function = Mock()
+
+        if execute_function is None:
+            execute_function = Mock()
+
+        return self.mobile_bridge.TelegramBridge(
+            bot_token="test-token",
+            brain_function=brain_function,
+            execute_function=execute_function,
+            authorized_chat_id="123456",
+        )
+
+    def create_message(self, chat_id, text):
+        return types.SimpleNamespace(
+            chat=types.SimpleNamespace(id=chat_id),
+            text=text,
+        )
+
+    def test_authorized_chat_id_must_be_numeric(self):
+        with self.assertRaises(ValueError):
+            self.mobile_bridge.TelegramBridge(
+                "test-token", Mock(), Mock(), "not-a-number"
+            )
+
+    def test_missing_authorized_chat_id_is_rejected(self):
+        with self.assertRaises(ValueError):
+            self.mobile_bridge.TelegramBridge(
+                "test-token", Mock(), Mock(), None
+            )
+
+    def test_unauthorized_chat_cannot_reach_ai_or_execution(self):
+        brain = Mock()
+        execute = Mock()
+        bridge = self.create_bridge(brain, execute)
+
+        message = self.create_message(
+            chat_id=999999,
+            text="open terminal",
+        )
+
+        handler = bridge.bot.handlers[0]
+        handler(message)
+
+        brain.assert_not_called()
+        execute.assert_not_called()
+        bridge.bot.send_chat_action.assert_not_called()
+        bridge.bot.reply_to.assert_not_called()
+
+    def test_authorized_chat_reaches_ai_and_receives_reply(self):
+        decision = {"action": "chat", "target": "Hello"}
+        brain = Mock(return_value=decision)
+        execute = Mock(return_value="Hello from ENIGM0")
+
+        bridge = self.create_bridge(brain, execute)
+
+        message = self.create_message(
+            chat_id=123456,
+            text="hello",
+        )
+
+        handler = bridge.bot.handlers[0]
+        handler(message)
+
+        brain.assert_called_once_with("hello")
+        execute.assert_called_once_with(decision)
+
+        bridge.bot.send_chat_action.assert_called_once_with(
+            123456,
+            "typing",
+        )
+        bridge.bot.reply_to.assert_called_once_with(
+            message,
+            "Hello from ENIGM0",
+        )
+
+    def test_shutdown_timeout_retains_worker_reference(self):
+        bridge = self.create_bridge()
+
+        fake_thread = Mock()
+        fake_thread.is_alive.side_effect = [True, True]
+        bridge._thread = fake_thread
+
+        with self.assertRaises(TimeoutError):
+            bridge.stop()
+
+        fake_thread.join.assert_called_once_with(timeout=30)
+        self.assertIs(bridge._thread, fake_thread)
+
+    def test_start_listening_does_not_poll_after_stop(self):
+        bridge = self.create_bridge()
+        bridge._stop_event.set()
+
+        bridge.start_listening()
+
+        self.assertFalse(bridge.bot.polling_started.is_set())
+
+    def test_start_listening_uses_non_stop_polling(self):
+        bridge = self.create_bridge()
+
+        bridge.start_listening()
+
+        self.assertTrue(bridge.bot.polling_started.is_set())
+        bridge.bot.stop_polling.assert_not_called()
+        self.assertTrue(bridge.bot.polling_non_stop)
+
+    def test_background_worker_stops_cleanly(self):
+        bridge = self.create_bridge()
+
+        bridge.run_in_background()
+
+        self.assertTrue(
+            bridge.bot.polling_started.wait(timeout=1)
+        )
+
+        result = bridge.stop()
+
+        self.assertTrue(result)
+        bridge.bot.stop_polling.assert_called_once()
+        self.assertIsNone(bridge._thread)
+
+    def test_stop_without_started_worker_is_safe(self):
+        bridge = self.create_bridge()
+
+        result = bridge.stop()
+
+        self.assertTrue(result)
+        bridge.bot.stop_polling.assert_called_once()
+        self.assertIsNone(bridge._thread)
+
+
+if __name__ == "__main__":
+    unittest.main()

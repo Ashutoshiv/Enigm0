@@ -407,23 +407,55 @@ const MainContent = () => {
       }
 
       ws.onmessage = (event) => {
-        const data = JSON.parse(event.data)
+        let data: {
+          role?: string
+          text?: string
+          action?: string
+          status?: string
+        }
 
-        if (data.role === 'system') {
-          // The backend pinged us to say it's working
-          console.log(data.text)
-        } else {
-          // The backend sent the final answer
+        try {
+          data = JSON.parse(event.data)
+        } catch (error) {
+          console.error('[Nexus] Invalid WebSocket response:', error)
           setIsThinking(false)
           addMessage({
             id: Date.now().toString(),
-            role: data.role,
-            text: data.text,
-            action: data.action,
+            role: 'jarvis',
+            text: 'Received an invalid response from the backend.',
+            action: 'system',
           })
+          return
+        }
+
+        const responseText =
+          typeof data.text === 'string' ? data.text : 'The backend returned an empty response.'
+
+        if (data.role === 'system') {
+          setIsThinking(false)
+
+          addMessage({
+            id: Date.now().toString(),
+            role: 'jarvis',
+            text: responseText,
+            action: 'system',
+          })
+          return
+        }
+
+        setIsThinking(false)
+
+        addMessage({
+          id: Date.now().toString(),
+          role: data.role ?? 'jarvis',
+          text: responseText,
+          action: data.action,
+        })
+
+        if (data.role === 'approval_required' || data.status === 'approval_required') {
+          void refreshApprovals()
         }
       }
-
       ws.onerror = (error) => {
         console.error('WebSocket Error:', error)
         setIsThinking(false)
@@ -453,7 +485,7 @@ const MainContent = () => {
         ws.close()
       }
     }
-  }, [addMessage, setIsThinking])
+  }, [addMessage, refreshApprovals, setIsThinking])
 
   useEffect(() => {
     endOfMessagesRef.current?.scrollIntoView({ behavior: 'smooth' })

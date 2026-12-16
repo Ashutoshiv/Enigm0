@@ -15,6 +15,8 @@ class TelegramBridge:
         self.bot = telebot.TeleBot(bot_token)
         self.brain_function = brain_function
         self.execute_function = execute_function
+        self._thread = None
+        self._stop_event = threading.Event()
 
         print("[*] Mobile Bridge initialized with a configured chat allowlist.")
 
@@ -43,9 +45,40 @@ class TelegramBridge:
                 self.bot.reply_to(message, "System error while processing the request.")
 
     def start_listening(self):
-        self.bot.polling(non_stop=True)
+        if not self._stop_event.is_set():
+            self.bot.polling(non_stop=True)
 
     def run_in_background(self):
-        thread = threading.Thread(target=self.start_listening, daemon=True)
-        thread.start()
+        if self._thread is not None and self._thread.is_alive():
+            return
+
+        self._stop_event.clear()
+        self._thread = threading.Thread(
+            target=self.start_listening,
+            name="ENIGM0-TelegramBridge",
+            daemon=True,
+        )
+        self._thread.start()
         print("[*] Mobile Bridge is listening for the configured Telegram chat.")
+
+    def stop(self):
+        """Stop Telegram polling and verify that its worker exits."""
+        self._stop_event.set()
+
+        try:
+            self.bot.stop_polling()
+        except Exception as exc:
+            print(f"[!] Telegram polling shutdown warning: {exc}")
+
+        thread = self._thread
+
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=30)
+
+        if thread is not None and thread.is_alive():
+            raise TimeoutError(
+                "Telegram Bridge worker did not stop within 30 seconds."
+            )
+        self._thread = None
+        print("[*] Telegram Bridge stopped.")
+        return True

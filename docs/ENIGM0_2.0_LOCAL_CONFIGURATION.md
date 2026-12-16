@@ -56,6 +56,20 @@ Copy the root `.env.example` to `.env` and enter credentials locally. Keep `.env
 - `ENIGM0_ENABLE_OMNI_LOGGER`: leave `false` unless active-window and clipboard observation is deliberately enabled.
 - `ENIGM0_ENABLE_VOICE`: defaults to `false`. Set to `true` only when you intend to start wake-word and microphone listening. The API/UI can run without microphone activation.
 
+## Persistent memory relevance
+
+Persistent memory is stored in `brain/memory_data` by default. Install its dependencies with `.venv/bin/python -m pip install -r requirements-memory.txt`.
+
+| Setting | Purpose | Default |
+| --- | --- | --- |
+| `ENIGMO_MEMORY_PATH` | Override the persistent ChromaDB directory | `brain/memory_data` |
+| `ENIGMO_MEMORY_MODEL` | Sentence-Transformers embedding model | `all-MiniLM-L6-v2` |
+| `ENIGMO_MEMORY_MIN_SIMILARITY` | Minimum cosine similarity required before a fact is added to the AI context; valid range is 0.0–1.0 | `0.40` |
+
+Recall first asks ChromaDB for a bounded candidate set, then calculates cosine similarity between the query embedding and each candidate's stored embedding. Only facts meeting the threshold are returned, ordered from highest to lowest cosine similarity. If no candidate meets the threshold, recall returns an empty string rather than injecting unrelated memories.
+
+The threshold defaults to `0.40`. Increase it to make recall stricter; decrease it to admit looser semantic matches. Invalid values fall back to the default. This cosine re-scoring works with the existing collection's stored vectors and does not change its index metric, recreate the collection, or require deleting/migrating `brain/memory_data`.
+
 ## Approval behavior
 
 The active desktop chat surface polls the local API for pending requests. A request includes its action, exact target, source channel and expiry. Approval tickets are in-memory, expire after the configured short TTL, are tied to the exact action/resource and can be consumed only once.

@@ -1,10 +1,54 @@
 # ENIGM0 2.0 — Local Configuration and Approval Behavior
 
-## Environment
+## AI provider configuration
+
+ENIGM0 supports Gemini and Groq for text generation through a provider adapter. Select exactly one provider with `ENIGMO_AI_PROVIDER`; credentials and models are provider-specific.
+
+| Setting | Purpose | Default |
+| --- | --- | --- |
+| `ENIGMO_AI_PROVIDER` | Text provider: `gemini` or `groq` | `groq` for older .env files |
+| `GEMINI_API_KEY` | Gemini Developer API key | — |
+| `GEMINI_MODEL` | Gemini text model | `gemini-3.8-flash` |
+| `GROQ_API_KEY` | Groq API key | — |
+| `GROQ_MODEL` | Groq text model | `openai/gpt-oss-120b` |
+| `GROQ_STT_MODEL` | Groq Whisper speech-to-text model | `whisper-large-v3` |
+
+Install the SDK for each provider you intend to use:
+
+```bash
+# Gemini text provider
+.venv/bin/python -m pip install google-genai
+
+# Groq text provider or optional Groq Whisper voice transcription
+.venv/bin/python -m pip install groq
+```
+
+Example Gemini configuration:
+
+```dotenv
+ENIGMO_AI_PROVIDER=gemini
+GEMINI_API_KEY=your_gemini_key
+GEMINI_MODEL=gemini-3.8-flash
+```
+
+Example Groq configuration:
+
+```dotenv
+ENIGMO_AI_PROVIDER=groq
+GROQ_API_KEY=your_groq_key
+GROQ_MODEL=openai/gpt-oss-120b
+```
+
+Only the selected text provider's key is required for text chat, action routing, cybersecurity/CVE summaries, and memory synthesis. The other provider's SDK and key are not needed unless you select that provider or use a separate feature that requires it.
+
+**Voice transcription is currently a separate Groq Whisper integration.** If `ENIGM0_ENABLE_VOICE=true`, configure `GROQ_API_KEY` and, optionally, `GROQ_STT_MODEL`, even when Gemini is selected for text generation. Gemini selection does not silently route audio to Google.
+
+Provider SDK calls are lazy: ENIGM0 can start without initializing a cloud SDK. The chosen provider is initialized on the first text-generation request. Missing credentials or SDKs produce a provider-specific configuration error; there is no silent provider fallback.
 
 Copy the root `.env.example` to `.env` and enter credentials locally. Keep `.env` untracked and never paste secrets into issues or chat.
 
-- `GROQ_API_KEY`: existing cloud LLM/STT provider key.
+## Telegram and optional services
+
 - `ENIGM0_ENABLE_TELEGRAM`: defaults to `false`. Set to `true` to explicitly enable the Telegram background bridge.
 - `TELEGRAM_BOT_TOKEN`: required Telegram bot token.
 - `TELEGRAM_ALLOWED_CHAT_ID`: required numeric ID of your private Telegram chat with the bot.
@@ -52,11 +96,7 @@ Speech output additionally requires `edge-tts` and `pygame`. Microphone and wake
 
 ## Legacy Tk entrypoint
 
-`jarvis_ui.pyw` is intentionally retired. It predates the shared desktop
-approval panel and lifecycle management, so it now exits with migration
-instructions and cannot start background workers or execute actions. Use the
-Linux API runtime and React frontend described above; this keeps all execution
-channels behind the same approval workflow and process-level instance lock.
+`jarvis_ui.pyw` is intentionally retired. It predates the shared desktop approval panel and lifecycle management, so it now exits with migration instructions and cannot start background workers or execute actions. Use the Linux API runtime and React frontend described above; this keeps all execution channels behind the same approval workflow and process-level instance lock.
 
 Start the frontend in a second terminal after installing its dependencies:
 

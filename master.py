@@ -73,6 +73,7 @@ memory_core = LazyAssistantMemory()
 load_dotenv()
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+GROQ_STT_MODEL = os.getenv("GROQ_STT_MODEL", "whisper-large-v3").strip()
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 TELEGRAM_ALLOWED_CHAT_ID = os.getenv(
     "TELEGRAM_ALLOWED_CHAT_ID", ""
@@ -82,19 +83,36 @@ TELEGRAM_ALLOWED_USER_ID = os.getenv(
 ).strip()
 
 _client = None
+_ai_provider = None
 _voice_engine = None
 _vision_core = None
 _omni_logger = None
 _telegram_bridge = None
 
 _client_lock = threading.Lock()
+_ai_provider_lock = threading.Lock()
 _voice_lock = threading.Lock()
 _vision_lock = threading.Lock()
 _logger_lock = threading.Lock()
 
 
+def get_ai_provider():
+    """Initialize the selected text-generation provider on first use."""
+    global _ai_provider
+
+    if _ai_provider is not None:
+        return _ai_provider
+
+    with _ai_provider_lock:
+        if _ai_provider is None:
+            from brain.llm_provider import create_provider
+            _ai_provider = create_provider()
+
+    return _ai_provider
+
+
 def get_groq_client():
-    """Initialize the Groq client only when an AI request needs it."""
+    """Initialize Groq lazily for the optional Whisper speech-transcription path."""
     global _client
 
     if _client is not None:
@@ -430,7 +448,7 @@ def listen_for_command(stop_event=None):
 
             transcription = get_groq_client().audio.transcriptions.create(
                 file=audio_file,
-                model="whisper-large-v3",
+                model=GROQ_STT_MODEL,
                 prompt=(
                     "The user is speaking to their highly intelligent AI "
                     "assistant J.A.R.V.I.S. Filter out background noise "
@@ -458,7 +476,7 @@ def listen_for_command(stop_event=None):
         return ""
 
 
-# --- THE BRAIN (Groq LPU Router) ---
+# --- THE BRAIN (Configurable Provider Adapter) ---
 # ... existing code ...
 def _build_chat_messages(user_command, history, system_instruction):
     """Build model messages from one conversation history."""
@@ -527,13 +545,18 @@ def ask_local_ai(user_command, chat_history=None):
             system_instruction,
         )
 
-        completion = get_groq_client().chat.completions.create(
-            model="llama-3.3-70b-versatile",
-            messages=messages_to_send,
-            response_format={"type": "json_object"},
+        raw_response = get_ai_provider().generate_text(
+            messages_to_send,
             temperature=0.3,
+            json_mode=True,
         )
-        result = json.loads(completion.choices[0].message.content)
+        result = json.loads(raw_response)
+        if (
+            not isinstance(result, dict)
+            or not isinstance(result.get("action"), str)
+            or not isinstance(result.get("target"), str)
+        ):
+            raise ValueError("AI provider returned an invalid action decision.")
         return result
     except Exception as e:
         print(f"[!] Brain Error: {e}")
@@ -569,12 +592,10 @@ def _execute_action(action, target):
             f"The user asked: '{target}'. Using ONLY this raw intelligence, "
             f"provide a professional ENIGM0 summary: {intel_data}"
         )
-        completion = get_groq_client().chat.completions.create(
-            model="llama-3.3-70b-versatile",
-            messages=[{"role": "user", "content": analysis_prompt}],
+        return get_ai_provider().generate_text(
+            [{"role": "user", "content": analysis_prompt}],
             temperature=0.3,
         )
-        return completion.choices[0].message.content
 
     if action == "cve":
         from brain.cve_bridge import search_nvd_database
@@ -584,12 +605,10 @@ def _execute_action(action, target):
             f"The user asked: '{target}'. Using ONLY this raw database info, "
             f"summarize the vulnerability, severity score, and impact. Data: {cve_data}"
         )
-        completion = get_groq_client().chat.completions.create(
-            model="llama-3.3-70b-versatile",
-            messages=[{"role": "user", "content": analysis_prompt}],
+        return get_ai_provider().generate_text(
+            [{"role": "user", "content": analysis_prompt}],
             temperature=0.2,
         )
-        return completion.choices[0].message.content
 
     if action == "chat":
         return target
@@ -659,12 +678,10 @@ def synthesize_memory():
     )
     
     try:
-        completion = get_groq_client().chat.completions.create(
-            model="llama-3.3-70b-versatile",
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.1
-        )
-        facts = completion.choices[0].message.content.strip()
+        facts = get_ai_provider().generate_text(
+            [{"role": "user", "content": prompt}],
+            temperature=0.1,
+        ).strip()
         if facts != "NONE" and facts != "":
             print(f"[*] Synthesis Complete. Submitting candidate facts for user approval.")
             outcome = execution_gateway.execute(

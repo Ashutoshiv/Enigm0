@@ -61,21 +61,71 @@ class TelegramBridge:
                 return
 
             user_text = message.text or ""
+            stripped_text = user_text.strip()
 
-            if not user_text.strip():
-                self.bot.reply_to(message, "Please send a text command.")
+            if not stripped_text:
+                self._send_message(chat_id, "Please send a text command.")
+                return
+
+            command = stripped_text.split(maxsplit=1)[0].split("@", 1)[0].lower()
+            if command == "/start":
+                self._send_message(
+                    chat_id,
+                    "ENIGM0 is online. Your Telegram account is authorized. "
+                    "Send me a message to talk to your configured AI provider.",
+                )
+                return
+
+            if command == "/help":
+                self._send_message(
+                    chat_id,
+                    "Send a text message to talk to ENIGM0. "
+                    "Only the configured private Telegram account is authorized.",
+                )
                 return
 
             print(f"\n[Phone]: {user_text}")
-            self.bot.send_chat_action(chat_id, "typing")
 
             try:
+                # Typing indicators are best-effort and must not prevent a reply.
+                try:
+                    self.bot.send_chat_action(chat_id, "typing")
+                except Exception as exc:
+                    print(
+                        "[!] Telegram typing indicator unavailable: "
+                        f"{type(exc).__name__}"
+                    )
+
                 ai_decision = self.brain_function(user_text)
                 result_message = self.execute_function(ai_decision)
-                self.bot.reply_to(message, str(result_message))
-                print("[*] ENIGM0 response sent to the authorized Telegram chat.")
-            except Exception:
-                self.bot.reply_to(message, "System error while processing the request.")
+                if self._send_message(chat_id, str(result_message)):
+                    print("[*] ENIGM0 response sent to the authorized Telegram chat.")
+            except Exception as exc:
+                print(
+                    "[!] Telegram request processing failed: "
+                    f"{type(exc).__name__}"
+                )
+                self._send_message(
+                    chat_id,
+                    "System error while processing the request.",
+                )
+
+    def _send_message(self, chat_id, text):
+        """Send a standalone chat message without referencing an older message.
+
+        Telegram may reject reply_to references for updates that are replayed
+        after downtime or are otherwise no longer addressable. A normal
+        sendMessage call avoids coupling delivery to the source message ID.
+        """
+        try:
+            self.bot.send_message(chat_id, str(text))
+            return True
+        except Exception as exc:
+            print(
+                "[!] Telegram message delivery failed: "
+                f"{type(exc).__name__}"
+            )
+            return False
 
     def start_listening(self):
         if not self._stop_event.is_set():

@@ -82,6 +82,8 @@ Install the API dependencies inside the project virtual environment:
 .venv/bin/python -m pip install fastapi uvicorn python-dotenv "websockets>=13.0"
 ```
 
+Install persistent-memory dependencies separately with `.venv/bin/python -m pip install -r requirements-memory.txt` as described above.
+
 The API uses Uvicorn's `websockets-sansio` implementation with a 16 KiB maximum WebSocket message size.
 
 Start the API:

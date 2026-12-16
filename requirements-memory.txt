@@ -1,0 +1,5 @@
+# Persistent personal memory (local ChromaDB + MiniLM embeddings).
+# Install into the ENIGM0 virtual environment:
+# .venv/bin/python -m pip install -r requirements-memory.txt
+chromadb>=1.5.9,<2.0
+sentence-transformers>=6.3.0,<7.0

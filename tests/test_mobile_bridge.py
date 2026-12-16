@@ -58,11 +58,18 @@ class TestTelegramBridge(unittest.TestCase):
             brain_function=brain_function,
             execute_function=execute_function,
             authorized_chat_id="123456",
+            authorized_user_id="123456",
         )
 
-    def create_message(self, chat_id, text):
+    def create_message(self, chat_id, text, chat_type="private", user_id=123456):
+        sender = (
+            None
+            if user_id is None
+            else types.SimpleNamespace(id=user_id, is_bot=False)
+        )
         return types.SimpleNamespace(
-            chat=types.SimpleNamespace(id=chat_id),
+            chat=types.SimpleNamespace(id=chat_id, type=chat_type),
+            from_user=sender,
             text=text,
         )
 
@@ -73,10 +80,24 @@ class TestTelegramBridge(unittest.TestCase):
             )
 
     def test_missing_authorized_chat_id_is_rejected(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "TELEGRAM_ALLOWED_CHAT_ID"):
             self.mobile_bridge.TelegramBridge(
-                "test-token", Mock(), Mock(), None
+                "test-token", Mock(), Mock(), None, "123456"
             )
+
+    def test_missing_authorized_user_id_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "TELEGRAM_ALLOWED_USER_ID"):
+            self.mobile_bridge.TelegramBridge(
+                "test-token", Mock(), Mock(), "123456", None
+            )
+
+    def test_authorized_user_id_must_be_numeric_and_positive(self):
+        for invalid_id in ("not-a-number", "0", "-123"):
+            with self.subTest(invalid_id=invalid_id):
+                with self.assertRaises(ValueError):
+                    self.mobile_bridge.TelegramBridge(
+                        "test-token", Mock(), Mock(), "123456", invalid_id
+                    )
 
     def test_unauthorized_chat_cannot_reach_ai_or_execution(self):
         brain = Mock()
@@ -96,6 +117,87 @@ class TestTelegramBridge(unittest.TestCase):
         bridge.bot.send_chat_action.assert_not_called()
         bridge.bot.reply_to.assert_not_called()
 
+    def test_group_message_is_rejected_even_from_authorized_user(self):
+        brain = Mock()
+        execute = Mock()
+        bridge = self.create_bridge(brain, execute)
+        message = self.create_message(
+            chat_id=123456,
+            chat_type="group",
+            user_id=123456,
+            text="open terminal",
+        )
+
+        bridge.bot.handlers[0](message)
+
+        brain.assert_not_called()
+        execute.assert_not_called()
+        bridge.bot.send_chat_action.assert_not_called()
+        bridge.bot.reply_to.assert_not_called()
+
+    def test_supergroup_message_is_rejected_even_from_authorized_user(self):
+        brain = Mock()
+        execute = Mock()
+        bridge = self.create_bridge(brain, execute)
+        message = self.create_message(
+            chat_id=123456,
+            chat_type="supergroup",
+            user_id=123456,
+            text="open terminal",
+        )
+
+        bridge.bot.handlers[0](message)
+
+        brain.assert_not_called()
+        execute.assert_not_called()
+
+    def test_unauthorized_sender_in_private_chat_is_rejected(self):
+        brain = Mock()
+        execute = Mock()
+        bridge = self.create_bridge(brain, execute)
+        message = self.create_message(
+            chat_id=123456,
+            user_id=999999,
+            text="open terminal",
+        )
+
+        bridge.bot.handlers[0](message)
+
+        brain.assert_not_called()
+        execute.assert_not_called()
+        bridge.bot.send_chat_action.assert_not_called()
+
+    def test_missing_sender_identity_is_rejected(self):
+        brain = Mock()
+        execute = Mock()
+        bridge = self.create_bridge(brain, execute)
+        message = self.create_message(
+            chat_id=123456,
+            user_id=None,
+            text="open terminal",
+        )
+
+        bridge.bot.handlers[0](message)
+
+        brain.assert_not_called()
+        execute.assert_not_called()
+        bridge.bot.send_chat_action.assert_not_called()
+
+    def test_non_integer_sender_identity_is_rejected(self):
+        brain = Mock()
+        execute = Mock()
+        bridge = self.create_bridge(brain, execute)
+        message = self.create_message(
+            chat_id=123456,
+            user_id="123456",
+            text="open terminal",
+        )
+
+        bridge.bot.handlers[0](message)
+
+        brain.assert_not_called()
+        execute.assert_not_called()
+
     def test_authorized_chat_reaches_ai_and_receives_reply(self):
         decision = {"action": "chat", "target": "Hello"}
         brain = Mock(return_value=decision)
@@ -105,6 +207,7 @@ class TestTelegramBridge(unittest.TestCase):
 
         message = self.create_message(
             chat_id=123456,
+            user_id=123456,
             text="hello",
         )
 

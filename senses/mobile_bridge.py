@@ -5,13 +5,23 @@ import telebot
 
 
 class TelegramBridge:
-    def __init__(self, bot_token, brain_function, execute_function, authorized_chat_id):
+    def __init__(self, bot_token, brain_function, execute_function, authorized_chat_id, authorized_user_id):
         if authorized_chat_id is None or not str(authorized_chat_id).strip():
             raise ValueError("A preconfigured TELEGRAM_ALLOWED_CHAT_ID is required.")
         try:
             self.authorized_chat_id = int(str(authorized_chat_id).strip())
         except ValueError as exc:
             raise ValueError("TELEGRAM_ALLOWED_CHAT_ID must be a numeric Telegram chat ID.") from exc
+
+        if authorized_user_id is None or not str(authorized_user_id).strip():
+            raise ValueError("A preconfigured TELEGRAM_ALLOWED_USER_ID is required.")
+        try:
+            self.authorized_user_id = int(str(authorized_user_id).strip())
+        except ValueError as exc:
+            raise ValueError("TELEGRAM_ALLOWED_USER_ID must be a numeric Telegram user ID.") from exc
+
+        if self.authorized_chat_id <= 0 or self.authorized_user_id <= 0:
+            raise ValueError("Telegram chat and user IDs must be positive integers.")
 
         self.bot = telebot.TeleBot(bot_token)
         self.brain_function = brain_function
@@ -28,12 +38,29 @@ class TelegramBridge:
 
         @self.bot.message_handler(func=lambda message: True)
         def handle_remote_command(message):
-            chat_id = message.chat.id
-            user_text = message.text or ""
-
-            if chat_id != self.authorized_chat_id:
-                print(f"[!] Unauthorized Telegram access attempt from Chat ID {chat_id}")
+            chat = getattr(message, "chat", None)
+            if chat is None or getattr(chat, "type", None) != "private":
+                print("[!] Telegram command rejected: only private chats are allowed.")
                 return
+
+            chat_id = getattr(chat, "id", None)
+            if chat_id != self.authorized_chat_id:
+                print("[!] Telegram command rejected: unauthorized private chat.")
+                return
+
+            sender = getattr(message, "from_user", None)
+            sender_id = getattr(sender, "id", None)
+            if (
+                sender is None
+                or isinstance(sender_id, bool)
+                or not isinstance(sender_id, int)
+                or sender_id != self.authorized_user_id
+                or getattr(sender, "is_bot", False)
+            ):
+                print("[!] Telegram command rejected: unauthorized sender.")
+                return
+
+            user_text = message.text or ""
 
             if not user_text.strip():
                 self.bot.reply_to(message, "Please send a text command.")

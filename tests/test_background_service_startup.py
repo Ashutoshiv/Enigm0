@@ -51,6 +51,7 @@ class BackgroundServiceStartupTests(unittest.TestCase):
             patch.object(master, "get_omni_logger", return_value=None),
             patch.object(master, "TELEGRAM_BOT_TOKEN", None),
             patch.object(master, "TELEGRAM_ALLOWED_CHAT_ID", "123456"),
+            patch.object(master, "TELEGRAM_ALLOWED_USER_ID", "123456"),
             patch("builtins.print"),
         ):
             master.start_background_services()
@@ -66,7 +67,25 @@ class BackgroundServiceStartupTests(unittest.TestCase):
             ),
             patch.object(master, "get_omni_logger", return_value=None),
             patch.object(master, "TELEGRAM_BOT_TOKEN", "test-token"),
-            patch.object(master, "TELEGRAM_ALLOWED_CHAT_ID", ""),
+            patch.object(master, "TELEGRAM_ALLOWED_CHAT_ID", "123456"),
+            patch.object(master, "TELEGRAM_ALLOWED_USER_ID", ""),
+            patch("builtins.print"),
+        ):
+            master.start_background_services()
+
+        self.assertIsNone(master._telegram_bridge)
+
+    def test_missing_authorized_user_id_prevents_telegram_startup(self):
+        with (
+            patch.dict(
+                os.environ,
+                {"ENIGM0_ENABLE_TELEGRAM": "true"},
+                clear=True,
+            ),
+            patch.object(master, "get_omni_logger", return_value=None),
+            patch.object(master, "TELEGRAM_BOT_TOKEN", "test-token"),
+            patch.object(master, "TELEGRAM_ALLOWED_CHAT_ID", "123456"),
+            patch.object(master, "TELEGRAM_ALLOWED_USER_ID", ""),
             patch("builtins.print"),
         ):
             master.start_background_services()
@@ -88,6 +107,7 @@ class BackgroundServiceStartupTests(unittest.TestCase):
             patch.object(master, "get_omni_logger", return_value=None),
             patch.object(master, "TELEGRAM_BOT_TOKEN", "test-token"),
             patch.object(master, "TELEGRAM_ALLOWED_CHAT_ID", "123456"),
+            patch.object(master, "TELEGRAM_ALLOWED_USER_ID", "123456"),
             patch.dict(sys.modules, {"senses.mobile_bridge": fake_module}),
         ):
             master.start_background_services()
@@ -112,6 +132,7 @@ class BackgroundServiceStartupTests(unittest.TestCase):
             patch.object(master, "get_omni_logger", return_value=None),
             patch.object(master, "TELEGRAM_BOT_TOKEN", "test-token"),
             patch.object(master, "TELEGRAM_ALLOWED_CHAT_ID", "123456"),
+            patch.object(master, "TELEGRAM_ALLOWED_USER_ID", "123456"),
             patch.dict(sys.modules, {"senses.mobile_bridge": fake_module}),
         ):
             master.start_background_services()

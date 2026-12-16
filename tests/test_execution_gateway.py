@@ -121,15 +121,20 @@ class ActionExecutionGatewayTests(unittest.TestCase):
         self.assertEqual(replay["status"], "not_found")
         self.assertEqual(len(self.calls), 1)
 
-    def test_rejected_action_never_executes(self):
-        result = self.gateway.execute(
-            {"action": "type", "target": "sensitive text"}, "web"
-        )
-        ticket_id = result.approval["ticket_id"]
-        rejected = self.gateway.reject(ticket_id)
-        self.assertEqual(rejected["status"], "rejected")
+    def test_type_action_is_blocked_across_all_execution_origins(self):
+        for origin in ("web", "voice", "telegram", "terminal", "internal"):
+            with self.subTest(origin=origin):
+                result = self.gateway.execute(
+                    {"action": "type", "target": "sensitive text"},
+                    origin=origin,
+                )
+
+                self.assertEqual(result.status, "blocked")
+                self.assertIsNone(result.approval)
+                self.assertIn("destination window", result.message)
+                self.assertEqual(self.gateway.list_pending(), [])
+
         self.assertEqual(self.calls, [])
-        self.assertEqual(self.gateway.approve(ticket_id)["status"], "not_found")
 
     def test_agent_and_self_edit_are_blocked(self):
         for action in ("agent", "evolve"):

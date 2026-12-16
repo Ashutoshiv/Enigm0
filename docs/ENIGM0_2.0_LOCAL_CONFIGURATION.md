@@ -46,3 +46,19 @@ Start the API:
 The API binds to `127.0.0.1:8000`. WebSocket connections are accepted only from the configured Vite frontend origins.
 
 Speech output additionally requires `edge-tts` and `pygame`. Microphone and wake-word input remain opt-in.
+
+## Legacy Tk entrypoint
+
+`jarvis_ui.pyw` is intentionally retired. It predates the shared desktop
+approval panel and lifecycle management, so it now exits with migration
+instructions and cannot start background workers or execute actions. Use the
+Linux API runtime and React frontend described above; this keeps all execution
+channels behind the same approval workflow and process-level instance lock.
+
+Start the frontend in a second terminal after installing its dependencies:
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```

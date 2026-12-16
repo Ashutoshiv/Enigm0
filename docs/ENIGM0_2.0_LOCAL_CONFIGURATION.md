@@ -7,7 +7,8 @@ Copy the root `.env.example` to `.env` and enter credentials locally. Keep `.env
 - `GROQ_API_KEY`: existing cloud LLM/STT provider key.
 - `ENIGM0_ENABLE_TELEGRAM`: defaults to `false`. Set to `true` to explicitly enable the Telegram background bridge.
 - `TELEGRAM_BOT_TOKEN`: required Telegram bot token.
-- `TELEGRAM_ALLOWED_CHAT_ID`: required numeric chat ID. The bridge starts only when the opt-in flag is `true` and both credentials are configured. Unauthorized senders are ignored; first-contact enrollment is not supported.
+- `TELEGRAM_ALLOWED_CHAT_ID`: required numeric ID of your private Telegram chat with the bot.
+- `TELEGRAM_ALLOWED_USER_ID`: required numeric Telegram user ID for the one person authorized to issue commands. The bridge rejects group, supergroup and channel messages, missing sender identities, bot senders, other users, and any private chat not matching the configured chat ID. Both IDs must be configured along with the bot token and explicit opt-in; group access is not supported.
 - `ENIGM0_ENABLE_OMNI_LOGGER`: leave `false` unless active-window and clipboard observation is deliberately enabled.
 - `ENIGM0_ENABLE_VOICE`: defaults to `false`. Set to `true` only when you intend to start wake-word and microphone listening. The API/UI can run without microphone activation.
 
@@ -27,7 +28,7 @@ Arbitrary agent-generated Python/PowerShell and unrestricted self-editing remain
 
 - Screen capture is one-shot and occurs only after the user approves a vision request. Frames are encoded in memory and are not written to `brain/current_view.png`.
 - Omni-Logger is disabled by default. Enabling it permits active-window and clipboard collection.
-- Telegram requires a preconfigured numeric chat allowlist.
+- Telegram requires both a private-chat ID and a separately configured sender user ID; group chats and other senders are denied before AI or execution is reached.
 
 ## Linux API Runtime
 

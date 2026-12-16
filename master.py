@@ -77,6 +77,9 @@ TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 TELEGRAM_ALLOWED_CHAT_ID = os.getenv(
     "TELEGRAM_ALLOWED_CHAT_ID", ""
 ).strip()
+TELEGRAM_ALLOWED_USER_ID = os.getenv(
+    "TELEGRAM_ALLOWED_USER_ID", ""
+).strip()
 
 _client = None
 _voice_engine = None
@@ -709,10 +712,11 @@ def start_background_services():
             "[!] Telegram Bridge enabled but TELEGRAM_BOT_TOKEN is missing."
         )
 
-    elif not TELEGRAM_ALLOWED_CHAT_ID:
+    elif not TELEGRAM_ALLOWED_CHAT_ID or not TELEGRAM_ALLOWED_USER_ID:
         print(
-            "[!] Telegram Bridge disabled: set "
-            "TELEGRAM_ALLOWED_CHAT_ID to your own numeric chat ID."
+            "[!] Telegram Bridge disabled: set both "
+            "TELEGRAM_ALLOWED_CHAT_ID and TELEGRAM_ALLOWED_USER_ID "
+            "to your private chat ID and your numeric Telegram user ID."
         )
 
     else:
@@ -728,6 +732,7 @@ def start_background_services():
                         origin="telegram",
                     ),
                     authorized_chat_id=TELEGRAM_ALLOWED_CHAT_ID,
+                    authorized_user_id=TELEGRAM_ALLOWED_USER_ID,
                 )
 
             _telegram_bridge.run_in_background()

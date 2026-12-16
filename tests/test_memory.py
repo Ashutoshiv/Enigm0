@@ -5,7 +5,12 @@ import sys
 import tempfile
 import unittest
 
-from brain.memory import AssistantMemory, resolve_memory_path
+from brain.memory import (
+    AssistantMemory,
+    DEFAULT_MIN_SIMILARITY,
+    resolve_memory_path,
+    resolve_min_similarity,
+)
 
 
 class DeterministicEmbeddingFunction:
@@ -13,6 +18,28 @@ class DeterministicEmbeddingFunction:
 
     def __call__(self, input):
         return [[1.0, 0.0, 0.0, 0.0] for _ in input]
+
+
+class SemanticEmbeddingFunction:
+    """Map named test sentences to controlled vectors for relevance tests."""
+
+    VECTORS = {
+        "query:project": [1.0, 0.0, 0.0],
+        "fact:project": [1.0, 0.0, 0.0],
+        "fact:recipe": [0.0, 1.0, 0.0],
+        "query:unrelated": [0.0, 0.0, 1.0],
+        "query:rank": [1.0, 0.0, 0.0],
+        # The high-cosine vector has a larger L2 distance from the query
+        # than the medium-cosine vector, so recall must rerank by cosine.
+        "fact:high-cosine": [2.0, 0.0, 0.0],
+        "fact:medium-cosine": [0.9, (1.0 - 0.9 ** 2) ** 0.5, 0.0],
+        "query:threshold": [1.0, 0.0, 0.0],
+        "fact:above-threshold": [0.9, (1.0 - 0.9 ** 2) ** 0.5, 0.0],
+        "fact:below-threshold": [0.7, (1.0 - 0.7 ** 2) ** 0.5, 0.0],
+    }
+
+    def __call__(self, input):
+        return [self.VECTORS[value] for value in input]
 
 
 class AssistantMemoryTests(unittest.TestCase):
@@ -84,6 +111,88 @@ class AssistantMemoryTests(unittest.TestCase):
         expected = (Path(__file__).resolve().parents[1] / "var" / "enigmo-memory").resolve()
 
         self.assertEqual(actual, expected)
+
+    def test_minimum_similarity_setting_is_configurable_and_validated(self):
+        self.assertEqual(
+            resolve_min_similarity(environ={"ENIGMO_MEMORY_MIN_SIMILARITY": "0.65"}),
+            0.65,
+        )
+        self.assertEqual(
+            resolve_min_similarity(environ={"ENIGMO_MEMORY_MIN_SIMILARITY": "invalid"}),
+            DEFAULT_MIN_SIMILARITY,
+        )
+        self.assertEqual(
+            resolve_min_similarity(environ={"ENIGMO_MEMORY_MIN_SIMILARITY": "1.5"}),
+            DEFAULT_MIN_SIMILARITY,
+        )
+        self.assertEqual(resolve_min_similarity(environ={}), DEFAULT_MIN_SIMILARITY)
+
+    def test_unrelated_memories_below_threshold_are_not_recalled(self):
+        with tempfile.TemporaryDirectory() as directory:
+            memory = AssistantMemory(
+                persist_directory=directory,
+                embedding_function=SemanticEmbeddingFunction(),
+                minimum_similarity=0.40,
+            )
+            memory.store_memory("fact:project")
+            memory.store_memory("fact:recipe")
+
+            recalled = memory.recall_memory("query:project", n_results=2)
+
+            self.assertIn("fact:project", recalled)
+            self.assertNotIn("fact:recipe", recalled)
+
+    def test_recall_returns_empty_when_all_candidates_are_below_threshold(self):
+        with tempfile.TemporaryDirectory() as directory:
+            memory = AssistantMemory(
+                persist_directory=directory,
+                embedding_function=SemanticEmbeddingFunction(),
+                minimum_similarity=0.40,
+            )
+            memory.store_memory("fact:recipe")
+
+            self.assertEqual(
+                memory.recall_memory("query:unrelated"),
+                "",
+            )
+
+    def test_configured_threshold_excludes_below_threshold_candidate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            memory = AssistantMemory(
+                persist_directory=directory,
+                embedding_function=SemanticEmbeddingFunction(),
+                minimum_similarity=0.80,
+            )
+            memory.store_memory("fact:above-threshold")
+            memory.store_memory("fact:below-threshold")
+
+            recalled = memory.recall_memory("query:threshold", n_results=2)
+
+            self.assertIn("fact:above-threshold", recalled)
+            self.assertNotIn("fact:below-threshold", recalled)
+
+    def test_results_are_reranked_by_cosine_similarity_not_l2_distance(self):
+        with tempfile.TemporaryDirectory() as directory:
+            memory = AssistantMemory(
+                persist_directory=directory,
+                embedding_function=SemanticEmbeddingFunction(),
+                minimum_similarity=0.40,
+            )
+            memory.store_memory("fact:high-cosine")
+            memory.store_memory("fact:medium-cosine")
+
+            recalled = memory.recall_memory("query:rank", n_results=2)
+
+            self.assertEqual(
+                recalled.split(),
+                ["fact:high-cosine", "fact:medium-cosine"],
+            )
+
+    def test_zero_norm_vectors_have_zero_cosine_similarity(self):
+        self.assertEqual(
+            AssistantMemory._cosine_similarity([1.0, 0.0], [0.0, 0.0]),
+            0.0,
+        )
 
     def test_memory_survives_a_real_python_process_restart(self):
         project_root = Path(__file__).resolve().parents[1]

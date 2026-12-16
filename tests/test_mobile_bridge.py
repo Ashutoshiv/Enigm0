@@ -76,7 +76,7 @@ class TestTelegramBridge(unittest.TestCase):
     def test_authorized_chat_id_must_be_numeric(self):
         with self.assertRaises(ValueError):
             self.mobile_bridge.TelegramBridge(
-                "test-token", Mock(), Mock(), "not-a-number"
+                "test-token", Mock(), Mock(), "not-a-number", "123456"
             )
 
     def test_missing_authorized_chat_id_is_rejected(self):

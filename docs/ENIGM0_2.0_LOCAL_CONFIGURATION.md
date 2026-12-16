@@ -17,7 +17,9 @@ The active desktop chat surface polls the local API for pending requests. A requ
 
 The API listens on loopback. CORS is limited to the Vite development origins at `127.0.0.1:5173` and `localhost:5173`; the approval POST also requires the dedicated header used by the explicit desktop button. This is local-origin/CSRF friction, not cryptographic authentication against another process running as the same user.
 
-Supported approved operations in this milestone are configured app launch, valid HTTP(S) URL opening, typing the previewed text into the currently focused application, one-shot screen analysis and memory writes. Read-only chat, weather, crypto, web search and cyber/CVE lookups remain available without desktop approval.
+Supported approved operations in this milestone are configured app launch, valid HTTP(S) URL opening, one-shot screen analysis and memory writes. Read-only chat, weather, crypto, web search and cyber/CVE lookups remain available without desktop approval.
+
+Keyboard automation is disabled. The current desktop adapter cannot bind an approval ticket to a verified destination window, so focus can change between review and execution. ENIGM0 blocks typing requests instead of risking input in an unintended application. Re-enable this capability only after a destination-window identity is captured, shown in the approval preview, and revalidated immediately before typing.
 
 Arbitrary agent-generated Python/PowerShell and unrestricted self-editing remain blocked. The old agent modules are not a supported execution path. They will only be reconsidered after a constrained Linux tool runner, path confinement, reviewable diffs and tests exist.
 

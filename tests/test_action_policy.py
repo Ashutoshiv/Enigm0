@@ -20,6 +20,12 @@ class ActionPolicyTests(unittest.TestCase):
         result = assess_action("source_edit", "master.py")
         self.assertEqual(result.decision, Decision.REQUIRE_APPROVAL)
 
+    def test_typing_is_blocked_until_destination_window_is_verifiable(self):
+        result = assess_action("type_text", "sensitive text")
+
+        self.assertEqual(result.decision, Decision.BLOCK)
+        self.assertIn("destination window", result.reason)
+
     def test_unknown_action_is_blocked(self):
         result = assess_action("run_anything")
         self.assertEqual(result.decision, Decision.BLOCK)

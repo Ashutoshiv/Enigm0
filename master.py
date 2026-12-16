@@ -498,7 +498,7 @@ def ask_local_ai(user_command, chat_history=None):
     system_instruction = (
         "You are J.A.R.V.I.S., a hyper-intelligent, autonomous AI assistant. "
         "Analyze the user's intent and respond ONLY with a valid JSON object containing an 'action' and a 'target'. "
-        "Valid actions: 'open', 'type', 'remember', 'chat', 'vision', 'api', 'cyber', or 'cve'. "
+        "Valid actions: 'open', 'remember', 'chat', 'vision', 'api', 'cyber', or 'cve'. "
         "Rules: "
         "1. SCREEN CONTROL: action='vision' only to inspect the screen after explicit approval. Do not automate clicks or keystrokes. "
         "2. PC AUTOMATION OR CODING TASKS: explain the request using action='chat'; do not generate or execute agent code. "
@@ -511,6 +511,7 @@ def ask_local_ai(user_command, chat_history=None):
         "9. CYBERSECURITY/HACKING CONCEPTS (OWASP/MITRE): action='cyber', target=question. "
         "10. SPECIFIC VULNERABILITIES (NVD/CVSS): action='cve', target=query. "
         "11. General Conversation / Advice: action='chat', target=your intelligent, conversational response. Do not select agent/evolve: those operations are disabled until a reviewed sandbox is available. "
+        "12. TYPING: keyboard automation is unsupported; do not issue a 'type' action. "
         f"Relevant permanent memory: {past_context}"
     )
     
@@ -594,9 +595,10 @@ def _execute_action(action, target):
         return memory_core.memorize(target)
 
     if action == "type":
-        import pyautogui
-        pyautogui.write(target, interval=0.05)
-        return "Typing completed."
+        return (
+            "Typing is disabled until ENIGM0 can verify and bind approval "
+            "to the destination window."
+        )
 
     if action == "open":
         return "Application and website launches must use the approved Linux desktop adapter."

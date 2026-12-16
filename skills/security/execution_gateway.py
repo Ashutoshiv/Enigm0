@@ -209,9 +209,7 @@ class ActionExecutionGateway:
                 self._pending[ticket.ticket_id] = pending
 
             warning = None
-            if action == "type":
-                warning = "This enters text into the currently focused application when approved. Check the focus target before approving."
-            elif action == "vision":
+            if action == "vision":
                 warning = "Approval captures one screenshot on demand and sends it to the configured local Ollama vision endpoint."
             elif action == "remember":
                 warning = "Approval writes this text to the configured memory subsystem."
@@ -254,9 +252,7 @@ class ActionExecutionGateway:
                     "origin": item.origin,
                     "expires_at": item.ticket.expires_at,
                     "warning": (
-                        "This enters text into the currently focused application when approved. Check the focus target before approving."
-                        if item.legacy_action == "type"
-                        else "Approval captures one screenshot on demand and sends it to the configured local Ollama vision endpoint."
+                        "Approval captures one screenshot on demand and sends it to the configured local Ollama vision endpoint."
                         if item.legacy_action == "vision"
                         else "Approval writes this text to the configured memory subsystem."
                         if item.legacy_action == "remember"

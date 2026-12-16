@@ -41,7 +41,6 @@ _APPROVAL_ACTIONS = {
     "remember",
     "open_app",
     "open_url",
-    "type_text",
     "capture_screen",
     "shell",
     "file_write",
@@ -59,6 +58,7 @@ _APPROVAL_ACTIONS = {
 # The policy deliberately fails closed for unknown or explicitly dangerous actions.
 _BLOCKED_ACTIONS = {
     "credential_dump",
+    "type_text",
     "disable_security",
     "privilege_escalation",
     "arbitrary_code_execution",
@@ -107,6 +107,14 @@ def assess_action(action: str, target: str = "") -> PolicyResult:
     normalized = (action or "").strip().lower().replace("-", "_")
     if not normalized:
         return PolicyResult(Decision.BLOCK, "Missing action.", normalized)
+
+    if normalized == "type_text":
+        return PolicyResult(
+            Decision.BLOCK,
+            "Typing is disabled until ENIGM0 can verify and bind approval "
+            "to the destination window.",
+            normalized,
+        )
 
     if normalized in _BLOCKED_ACTIONS:
         return PolicyResult(

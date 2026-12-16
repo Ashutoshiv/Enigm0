@@ -67,8 +67,8 @@ class BackgroundServiceStartupTests(unittest.TestCase):
             ),
             patch.object(master, "get_omni_logger", return_value=None),
             patch.object(master, "TELEGRAM_BOT_TOKEN", "test-token"),
-            patch.object(master, "TELEGRAM_ALLOWED_CHAT_ID", "123456"),
-            patch.object(master, "TELEGRAM_ALLOWED_USER_ID", ""),
+            patch.object(master, "TELEGRAM_ALLOWED_CHAT_ID", ""),
+            patch.object(master, "TELEGRAM_ALLOWED_USER_ID", "123456"),
             patch("builtins.print"),
         ):
             master.start_background_services()

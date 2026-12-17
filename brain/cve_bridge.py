@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 # Load environment variables from the .env file
 load_dotenv()
 
-# Fetch the URI securely from the environment
+# Fetch the URI securely from the environment.
 MONGO_URI = os.getenv("MONGO_URI")
 
 def search_nvd_database(query):
@@ -17,11 +17,12 @@ def search_nvd_database(query):
         return "Database configuration error."
 
     print(f"[*] Querying MongoDB Atlas Threat Intel for: '{query}'...")
+    client = None
     
     try:
         client = MongoClient(MONGO_URI)
         db = client["threat_intel"] # Replace with your exact database name
-        collection = db["cves"]     # Replace with your exact collection name
+        collection = db["vulnerabilities"]     # Replace with your exact collection name
         
         # 1. Check if the user is asking for a specific CVE ID (e.g., CVE-2021-44228)
         if "CVE-" in query.upper():
@@ -55,6 +56,10 @@ def search_nvd_database(query):
     except Exception as e:
         print(f"[!] MongoDB Connection Error: {e}")
         return "I am unable to connect to the Atlas cloud database."
+
+    finally:
+        if client is not None:
+            client.close()
 
 def _format_cve_data(doc):
     """Parses the messy NVD JSON into a clean string for the Groq AI to read."""

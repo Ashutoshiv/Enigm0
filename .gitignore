@@ -26,8 +26,16 @@ skills/temp_agent_script.py
 Local Databases (CRITICAL: Do not push massive vector databases!)
 
 brain/chroma_db/
+brain/memory_data/
 
 OS generated files
 
 .DS_Store
 Thumbs.db
+# Local Python virtual environment
+.venv/
+# Runtime instance lock (managed by kernel flock)
+jarvis_bot.lock
+
+# Local editor settings
+.vscode/

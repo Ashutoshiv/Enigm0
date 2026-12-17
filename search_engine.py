@@ -1,23 +1,36 @@
-import urllib.parse
+import os
 import certifi
+from dotenv import load_dotenv
 from pymongo import MongoClient
 
-# ==========================================
-# CONFIGURATION - PUT YOUR CREDENTIALS HERE
-# ==========================================
-MONGO_USERNAME = "Ashutosh_99"
-MONGO_PASSWORD = "Ankita909090"
-MONGO_CLUSTER = "cluster0.iiz0yoy.mongodb.net" # Example: cluster0.abcde.mongodb.net
+# Load MongoDB configuration from the local .env file.
+load_dotenv()
 
-escaped_user = urllib.parse.quote_plus(MONGO_USERNAME)
-escaped_pass = urllib.parse.quote_plus(MONGO_PASSWORD)
-MONGO_URI = f"mongodb+srv://{escaped_user}:{escaped_pass}@{MONGO_CLUSTER}/?retryWrites=true&w=majority"
+MONGO_URI = os.getenv("MONGO_URI")
 
 def connect_db():
+    if not MONGO_URI:
+        raise RuntimeError(
+            "MONGO_URI is missing. Configure it in your local .env file."
+        )
+
     print("Connecting to Threat Intel Database...")
-    client = MongoClient(MONGO_URI, tlsCAFile=certifi.where())
-    db = client['threat_intel']
-    return db['vulnerabilities']
+
+    client = MongoClient(
+        MONGO_URI,
+        tlsCAFile=certifi.where(),
+        serverSelectionTimeoutMS=5000,
+    )
+
+    try:
+        client.admin.command("ping")
+
+        db = client["threat_intel"]
+        return db["vulnerabilities"]
+
+    except Exception:
+        client.close()
+        raise
 
 def extract_cve_info(vuln):
     """Universal Extractor: Handles both NVD 2.0 and Legacy 1.1 formats"""

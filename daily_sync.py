@@ -2,36 +2,43 @@ import os
 import requests
 import time
 import certifi
-import urllib.parse
 from dotenv import load_dotenv
 from datetime import datetime, timedelta, timezone
 from pymongo import MongoClient, UpdateOne
 
-# Load environment variables from the hidden .env file
+# Load environment variables from the local .env file.
 load_dotenv()
 
-# ==========================================
-# CONFIGURATION - SECURED VIA .ENV
-# ==========================================
-MONGO_USERNAME = os.getenv("MONGO_USERNAME")
-MONGO_PASSWORD = os.getenv("MONGO_PASSWORD")
-MONGO_CLUSTER = os.getenv("MONGO_CLUSTER")
+MONGO_URI = os.getenv("MONGO_URI")
 NVD_API_KEY = os.getenv("NVD_API_KEY")
-
-# Securely parse credentials
-escaped_user = urllib.parse.quote_plus(MONGO_USERNAME)
-escaped_pass = urllib.parse.quote_plus(MONGO_PASSWORD)
-MONGO_URI = f"mongodb+srv://{escaped_user}:{escaped_pass}@{MONGO_CLUSTER}/?retryWrites=true&w=majority"
 
 # NVD API Details
 NVD_BASE_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
-HEADERS = {"apiKey": NVD_API_KEY}
+HEADERS = {"apiKey": NVD_API_KEY} if NVD_API_KEY else {}
 
 def setup_database():
+    if not MONGO_URI:
+        raise RuntimeError(
+            "MONGO_URI is missing. Configure it in your local .env file."
+        )
+
     print("Connecting to MongoDB Atlas...")
-    client = MongoClient(MONGO_URI, tlsCAFile=certifi.where())
-    db = client['threat_intel']
-    return db['vulnerabilities']
+
+    client = MongoClient(
+        MONGO_URI,
+        tlsCAFile=certifi.where(),
+        serverSelectionTimeoutMS=5000,
+    )
+
+    try:
+        client.admin.command("ping")
+
+        db = client["threat_intel"]
+        return db["vulnerabilities"]
+
+    except Exception:
+        client.close()
+        raise
 
 def fetch_recent_cves(collection):
     # Calculate dates: Get everything modified in the last 3 days (to provide a safe overlap)
